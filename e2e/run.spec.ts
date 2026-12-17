@@ -54,7 +54,7 @@ test("최고 점수는 새로 고쳐도 남는다", async ({ page }) => {
 
   await page.reload();
   await expect(page.getByText(/^최고 점수 \d/)).toBeVisible();
-  // 이미 해 본 사람은 탈출 시작 한 번으로 바로 달린다.
+  // 새로 고칠 때마다 이야기가 다시 나온다.
   await page.getByRole("button", { name: "탈출 시작" }).click();
-  await expect(page.getByRole("button", { name: "일시정지" })).toBeVisible();
+  await expect(page.getByText("저녁 6시, LG 사이언스 파크의 퇴근 시간입니다.")).toBeVisible();
 });
