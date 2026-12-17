@@ -17,6 +17,11 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // 표지와 이야기 컷 전용 도트 버튼. 바깥 윤곽선은 감싸는 요소에 pixel-outline을 준다.
+        pixel:
+          "pixel-clip rounded-none border-0 bg-[linear-gradient(180deg,#fff3b0_0_3px,#ffd24a_3px_55%,#ffb52e_55%_calc(100%-9px),#c9611e_calc(100%-9px))] font-extrabold text-[#3a1430] hover:brightness-110 focus-visible:ring-0 active:translate-y-[3px] active:brightness-95",
+        "pixel-dark":
+          "pixel-clip-sm rounded-none border-0 bg-[rgb(18_16_42/0.82)] font-bold text-[#fff6da] hover:bg-[rgb(60_44_96/0.95)] focus-visible:ring-0 focus-visible:shadow-[inset_0_0_0_3px_#ffd24a] active:translate-y-px",
       },
       size: {
         default:
@@ -24,6 +29,10 @@ const buttonVariants = cva(
         xs: "h-6 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-8 gap-1 px-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
         lg: "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        pixel:
+          "h-[54px] gap-2.5 px-[26px] pb-[3px] text-lg squat:h-[46px] squat:text-base roomy:h-[66px] roomy:px-[34px] roomy:text-[23px]",
+        "pixel-sm":
+          "h-9 min-w-[88px] px-3.5 text-sm roomy:h-11 roomy:px-5 roomy:text-[17px]",
         icon: "size-9",
         "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-8",

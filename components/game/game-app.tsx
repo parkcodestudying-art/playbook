@@ -3,12 +3,8 @@
 import { PauseIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import {
-  CountdownOverlay,
-  PauseOverlay,
-  ResultOverlay,
-  StartOverlay,
-} from "@/components/game/overlays";
+import { CoverOverlay, STORY_CUTS, StoryOverlay } from "@/components/game/cover";
+import { CountdownOverlay, PauseOverlay, ResultOverlay } from "@/components/game/overlays";
 import { Button } from "@/components/ui/button";
 import {
   getBestScore,
@@ -19,8 +15,9 @@ import {
 } from "@/lib/game/best-score";
 import { Engine, type RunResult } from "@/lib/game/engine";
 import { Renderer, fitStage } from "@/lib/game/renderer";
+import { markStorySeen, shouldShowStory } from "@/lib/game/story-seen";
 
-type Screen = "start" | "run" | "paused" | "countdown" | "result";
+type Screen = "cover" | "story" | "run" | "paused" | "countdown" | "result";
 
 /** 결과가 나온 뒤 이 시간이 지나야 다시 달릴 수 있다. 쓰러지기 직전의 연타가 결과를 넘기지 않게 한다. */
 const RESULT_LOCK_MS = 900;
@@ -37,12 +34,13 @@ export function GameApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const engineRef = useRef<Engine | null>(null);
-  const previewRef = useRef<Engine | null>(null);
-  const screenRef = useRef<Screen>("start");
+  const screenRef = useRef<Screen>("cover");
   const readyRef = useRef(false);
+  const cutRef = useRef(0);
   const frameRef = useRef<Frame>({ viewW: 640, width: 0, height: 0 });
 
-  const [screen, setScreenState] = useState<Screen>("start");
+  const [screen, setScreenState] = useState<Screen>("cover");
+  const [cut, setCut] = useState(0);
   const [frame, setFrame] = useState<Frame>({ viewW: 640, width: 0, height: 0 });
   const [hud, setHud] = useState<{ banner: string | null; hint: string | null; low: boolean }>({
     banner: null,
@@ -63,11 +61,13 @@ export function GameApp() {
   /* ───────── 화면 흐름 ───────── */
 
   const startRun = useCallback(() => {
-    if (screenRef.current !== "start" && screenRef.current !== "result" && screenRef.current !== "paused") {
-      return;
-    }
+    const from = screenRef.current;
+    if (from !== "cover" && from !== "story" && from !== "result" && from !== "paused") return;
     const viewW = frameRef.current.viewW;
-    engineRef.current = new Engine({ seed: Math.floor(Math.random() * 2 ** 32), viewW });
+    const engine = new Engine({ seed: Math.floor(Math.random() * 2 ** 32), viewW });
+    engineRef.current = engine;
+    // 표지나 컷이 사라지는 첫 화면부터 달리기 장면이 그려져 있게 한다.
+    rendererRef.current?.draw(engine, 0);
     readyRef.current = false;
     setReady(false);
     setEnded(null);
@@ -76,6 +76,35 @@ export function GameApp() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     setScreen("run");
   }, [setScreen]);
+
+  /** 표지에서 출발: 처음 온 사람은 이야기를, 다시 온 사람은 바로 달리기를 본다. */
+  const leaveCover = useCallback(() => {
+    if (screenRef.current !== "cover") return;
+    if (shouldShowStory(getBestScore())) {
+      cutRef.current = 0;
+      setCut(0);
+      setScreen("story");
+    } else {
+      startRun();
+    }
+  }, [setScreen, startRun]);
+
+  const nextCut = useCallback(() => {
+    if (screenRef.current !== "story") return;
+    if (cutRef.current < STORY_CUTS - 1) {
+      cutRef.current += 1;
+      setCut(cutRef.current);
+    } else {
+      markStorySeen();
+      startRun();
+    }
+  }, [startRun]);
+
+  const skipStory = useCallback(() => {
+    if (screenRef.current !== "story") return;
+    markStorySeen();
+    startRun();
+  }, [startRun]);
 
   const pause = useCallback(() => {
     const s = screenRef.current;
@@ -115,24 +144,9 @@ export function GameApp() {
     rendererRef.current ??= new Renderer(canvas);
     rendererRef.current.resize(frame.viewW, frame.width, frame.height);
     engineRef.current?.setViewWidth(frame.viewW);
-    previewRef.current = new Engine({ seed: 1, viewW: frame.viewW });
   }, [frame]);
 
   /* ───────── 그리기와 진행 ───────── */
-
-  // 시작 화면: 첫 막의 풍경을 가만히 보여 준다
-  useEffect(() => {
-    if (screen !== "start" || !frame.width) return;
-    const t0 = performance.now();
-    const draw = () => {
-      const r = rendererRef.current;
-      const g = previewRef.current;
-      if (r && g) r.draw(g, 0, { idle: true, time: (performance.now() - t0) / 1000 });
-    };
-    draw();
-    const id = window.setInterval(draw, 100);
-    return () => window.clearInterval(id);
-  }, [screen, frame]);
 
   // 멈춘 동안에도 크기가 바뀌면 마지막 장면을 다시 그린다
   useEffect(() => {
@@ -215,10 +229,20 @@ export function GameApp() {
       if (e.repeat) return;
       const s = screenRef.current;
       const jumpKey = e.code === "Space" || e.code === "ArrowUp";
-      if (s === "start") {
-        if (jumpKey || e.code === "Enter") {
+      // 버튼에 고른 채 누른 스페이스와 Enter는 버튼이 직접 받는다. 여기서도 받으면 두 번 처리된다.
+      const onButton = document.activeElement instanceof HTMLButtonElement;
+      const confirmKey = e.code === "ArrowUp" || (!onButton && (e.code === "Space" || e.code === "Enter"));
+      if (s === "cover") {
+        if (confirmKey) {
           e.preventDefault();
-          startRun();
+          leaveCover();
+        }
+      } else if (s === "story") {
+        if (confirmKey) {
+          e.preventDefault();
+          nextCut();
+        } else if (e.code === "Escape") {
+          skipStory();
         }
       } else if (s === "run") {
         if (jumpKey) {
@@ -257,7 +281,7 @@ export function GameApp() {
       orientation.removeEventListener("change", stop);
       document.removeEventListener("gesturestart", noGesture);
     };
-  }, [startRun, pause, resume]);
+  }, [startRun, pause, resume, leaveCover, nextCut, skipStory]);
 
   const frameStyle = { width: frame.width, height: frame.height };
   const playing = screen === "run" || screen === "paused" || screen === "countdown";
@@ -271,7 +295,7 @@ export function GameApp() {
         <div className="relative" style={frameStyle}>
           <canvas
             ref={canvasRef}
-            aria-label="퇴근길 러너 게임 화면"
+            aria-label="사팤 대탈출! 게임 화면"
             role="img"
             className="block size-full"
           />
@@ -319,7 +343,8 @@ export function GameApp() {
         </Button>
       )}
 
-      {screen === "start" && <StartOverlay best={best} onStart={startRun} />}
+      {screen === "cover" && <CoverOverlay best={best} onStart={leaveCover} />}
+      {screen === "story" && <StoryOverlay cut={cut} onNext={nextCut} onSkip={skipStory} />}
       {screen === "paused" && <PauseOverlay onResume={resume} onRestart={startRun} />}
       {screen === "countdown" && <CountdownOverlay count={count} />}
       {screen === "result" && ended && (

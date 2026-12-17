@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
-import { CountdownOverlay, PauseOverlay, ResultOverlay, StartOverlay } from "@/components/game/overlays";
+import { CountdownOverlay, PauseOverlay, ResultOverlay } from "@/components/game/overlays";
 import type { RunResult } from "@/lib/game/engine";
 
 // jsdom에는 canvas가 없어서 엔딩 그림은 자리만 확인한다.
@@ -20,33 +20,6 @@ const defeat: RunResult = {
 };
 
 const arrival: RunResult = { ...defeat, ending: "true", arrived: true, act: 3, hp: 2, progress: 1 };
-
-describe("시작 화면", () => {
-  test("제목과 출발 버튼을 보여 주고, 버튼을 누르면 한 번만 출발한다", () => {
-    const onStart = vi.fn();
-    render(<StartOverlay best={0} onStart={onStart} />);
-
-    expect(screen.getByRole("heading", { level: 1, name: "퇴근길 러너" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "눌러서 출발" }));
-    expect(onStart).toHaveBeenCalledTimes(1);
-  });
-
-  test("화면 아무 곳이나 눌러도 출발한다", () => {
-    const onStart = vi.fn();
-    const { container } = render(<StartOverlay best={0} onStart={onStart} />);
-
-    fireEvent.pointerDown(container.firstElementChild!, { button: 0 });
-    expect(onStart).toHaveBeenCalledTimes(1);
-  });
-
-  test("최고 점수가 없으면 숨기고, 있으면 천 단위 구분으로 보여 준다", () => {
-    const { rerender } = render(<StartOverlay best={0} onStart={() => {}} />);
-    expect(screen.queryByText(/최고 점수/)).toHaveAttribute("aria-hidden", "true");
-
-    rerender(<StartOverlay best={12345} onStart={() => {}} />);
-    expect(screen.getByText("최고 점수 12,345")).not.toHaveAttribute("aria-hidden", "true");
-  });
-});
 
 describe("일시정지 화면", () => {
   test("계속하기와 처음부터가 각각 맞는 동작을 부른다", () => {
