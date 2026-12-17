@@ -15,7 +15,6 @@ import {
 } from "@/lib/game/best-score";
 import { Engine, type RunResult } from "@/lib/game/engine";
 import { Renderer, fitStage } from "@/lib/game/renderer";
-import { markStorySeen, shouldShowStory } from "@/lib/game/story-seen";
 
 type Screen = "cover" | "story" | "run" | "paused" | "countdown" | "result";
 
@@ -77,17 +76,13 @@ export function GameApp() {
     setScreen("run");
   }, [setScreen]);
 
-  /** 표지에서 출발: 처음 온 사람은 이야기를, 다시 온 사람은 바로 달리기를 본다. */
+  /** 표지에서 출발하면 새로 고칠 때마다 이야기 세 컷을 먼저 보여 준다. */
   const leaveCover = useCallback(() => {
     if (screenRef.current !== "cover") return;
-    if (shouldShowStory(getBestScore())) {
-      cutRef.current = 0;
-      setCut(0);
-      setScreen("story");
-    } else {
-      startRun();
-    }
-  }, [setScreen, startRun]);
+    cutRef.current = 0;
+    setCut(0);
+    setScreen("story");
+  }, [setScreen]);
 
   const nextCut = useCallback(() => {
     if (screenRef.current !== "story") return;
@@ -95,14 +90,12 @@ export function GameApp() {
       cutRef.current += 1;
       setCut(cutRef.current);
     } else {
-      markStorySeen();
       startRun();
     }
   }, [startRun]);
 
   const skipStory = useCallback(() => {
     if (screenRef.current !== "story") return;
-    markStorySeen();
     startRun();
   }, [startRun]);
 
