@@ -175,7 +175,7 @@ export function drawShot(f, o) {
   const n = F(o.age * 12) & 1, x = R(o.x), y = R(o.y);
   if (o.kind === "paper")
     put(f, spr("ns:p" + n, () => revision(n)), x - 17, y - 17);
-  else if (o.kind === "alertShot")
+  else if (o.kind === "alert")
     put(f, spr("ns:a" + n, () => alertShot(n)), x - 17, y - 16);
 }
 export const ICON = {
@@ -272,3 +272,4 @@ export function drawBossBar(f, o) {
   })), x, y);
 }
 
+export const DOT_SHOTS = ["paper", "alert"];
