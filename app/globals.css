@@ -144,3 +144,7 @@
 @custom-variant stacked (@media (max-aspect-ratio: 1.45));
 @custom-variant squat (@media (min-aspect-ratio: 1.45) and (max-height: 420px));
 @custom-variant roomy (@media (min-width: 700px) and (min-height: 600px));
+/* 도트 버튼은 클립에 잘려 자기 윤곽선으로는 포커스를 보여 줄 수 없다. 바깥 윤곽선을 흰색으로 바꾼다. */
+@utility pixel-outline-focus {
+  filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff);
+}

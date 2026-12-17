@@ -19,7 +19,7 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
         // 표지와 이야기 컷 전용 도트 버튼. 바깥 윤곽선은 감싸는 요소에 pixel-outline을 준다.
         pixel:
-          "pixel-clip rounded-none border-0 bg-[linear-gradient(180deg,#fff3b0_0_3px,#ffd24a_3px_55%,#ffb52e_55%_calc(100%-9px),#c9611e_calc(100%-9px))] font-extrabold text-[#3a1430] hover:brightness-110 focus-visible:ring-0 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white active:translate-y-[3px] active:brightness-95",
+          "pixel-clip rounded-none border-0 bg-[linear-gradient(180deg,#fff3b0_0_3px,#ffd24a_3px_55%,#ffb52e_55%_calc(100%-9px),#c9611e_calc(100%-9px))] font-extrabold text-[#3a1430] hover:brightness-110 focus-visible:ring-0 active:translate-y-[3px] active:brightness-95",
         "pixel-dark":
           "pixel-clip-sm rounded-none border-0 bg-[rgb(18_16_42/0.82)] font-bold text-[#fff6da] hover:bg-[rgb(60_44_96/0.95)] focus-visible:ring-0 focus-visible:shadow-[inset_0_0_0_3px_#ffd24a] active:translate-y-px",
       },
