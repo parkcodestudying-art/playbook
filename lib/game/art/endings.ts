@@ -1,333 +1,512 @@
 /* eslint-disable */
 // @ts-nocheck
 /*
- * 엔딩 그림 다섯 장. 달릴 때와 같은 도트 도구(G)로 한 장씩 새로 그렸습니다.
- * 장면마다 정적인 배경은 한 번만 그려 두고, 타자 치는 손과 김, 숨소리 같은 작은 움직임만 되풀이합니다.
+ * 엔딩 그림 다섯 장. 장면마다 시점, 자세, 표정을 다르게 그리고 작은 움직임만 되풀이합니다.
+ * docs/specs/boss-battle-and-endings/prototype.html의 `new/endings.js` 구간을 그대로 옮겼습니다.
+ * 그림이 바뀌지 않게 하려고 형식 검사와 린트는 끄고, 게임 규칙 쪽에서 얇은 껍데기로 감쌉니다.
  */
-import {
-  G, C, F, R, th, rnd, spr, put, tile, open, flush, boxed, bigHead, txt, stars, speck,
-  bossArt, L_, OBS, shot, ME, INK, CASE, stripes, soul,
-} from './pixel-art';
+import { C, CASE, F, INK, R, boxed, flush, open, put, rnd, spr, stars, tile, tw, txt } from "./pixel-art";
+import { cel, grad, light, sub, wash } from "./kit";
+import { PANTS, SHIRT, SKIN, TIE, chiefHead, clientHead, heroHead, teamHead } from "./heads";
+import { bossSprite } from "./bosses";
 
-const SH = '#fffaf0', SHV = '#c9cde6', SK = '#ffd0a0', SKS = '#e59b78';
-const PANT = '#3f5fae', PANTS = '#2c4183';
-
-/* ───────── 공용 도구 ───────── */
-
-// 도트 그림을 반시계로 90도 돌린다(누워 있는 얼굴용)
-const rotCCW = g => { const o = new G(g.h, g.w); for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) o.d[(g.w - 1 - x) * o.w + y] = g.d[y * g.w + x]; return o; };
-
-// 정적 배경 한 장(240x180 도트). 크기가 바뀌면 다시 그린다.
-const still = (f, e, key, paint) => f.c.drawImage(tile(e, key, f.w, 180, paint, false), 0, 0);
-
-// 의자에 앉은 주인공의 윗몸. 오른쪽을 본다. 64x66, 머리는 위쪽 42x42
-const upper = expr => {
-  const g = new G(64, 68);
-  L_(g, 64, 68, t => {
-    t.poly([[6, 40], [28, 37], [46, 41], [53, 53], [51, 68], [2, 68], [0, 55]], SH)
-      .poly([[0, 55], [6, 40], [16, 39], [14, 68], [2, 68]], SHV)
-      .r(14, 63, 36, 3, SHV);
-  });
-  L_(g, 64, 68, t => { // 풀린 넥타이
-    t.poly([[26, 39], [33, 41], [32, 48], [38, 64], [31, 68], [26, 61], [27, 48]], '#ef3f46').r(27, 47, 5, 1, '#b3243c');
-    stripes(t, 25, 40, 40, 68);
-  });
-  g.b(bigHead(expr), 6, 0);
-  return g;
+const bg = (f, e, key, paint) => f.c.drawImage(tile(e, "ne:" + key, 240, 180, paint, false), 0, 0);
+const fig = (f, key, w, h, x, y, fn) => put(f, spr("ne:" + key, () => sub(w, h, fn)), x, y);
+const bubble = (s, c = "#ffffff", ink = "#2a2444", edge = "#c9cde6") => (g) => {
+  const w = tw(s) + 12;
+  g.r(2, 1, w - 2, 17, c).r(1, 2, w, 15, c).r(2, 17, w - 2, 1, edge);
+  g.poly([[12, 17], [20, 17], [13, 23]], c);
+  txt(g, s, 7, 4, ink);
+  g.o(INK);
 };
-
-// 키보드 위로 뻗은 팔. 손 높이만 다른 두 장면
-const armSprite = lift => spr('arm' + lift, () => {
-  const g = new G(46, 34);
-  g.l(3, 3, 11, 21, SH, 5).l(11, 21, 36, 21 - lift, SH, 5).l(5, 4, 12, 21, SHV, 2);
-  g.e(39, 21 - lift, 3.2, 3, SK).r(36, 22 - lift, 5, 2, SKS);
-  return g.o(INK);
-});
-
-const steam = (f, t, x, y, n = 3, c = '#e8e4f4') => {
-  for (let i = 0; i < n; i++) {
-    const u = (t * 0.55 + i / n) % 1, sx = x + Math.sin(u * 9 + i * 2) * 2.2, sy = y - u * 17;
-    f.c.fillStyle = c; f.c.fillRect(R(sx), R(sy), u < 0.7 ? 2 : 1, 2);
+const say = (f, key, s, x, y, c, ink) => fig(f, "say:" + key, tw(s) + 16, 26, x, y, bubble(s, c, ink));
+const city2 = (g, x0, x1, base, seed, dark, lit, lo = 14, hi = 40) => {
+  const q = rnd(seed);
+  for (let x = x0;x < x1; ) {
+    const w = 9 + F(q() * 10), h = lo + F(q() * (hi - lo)), W = Math.min(w, x1 - x);
+    g.r(x, base - h, W, h, dark[F(q() * dark.length)]);
+    for (let y = base - h + 3;y < base - 2; y += 4)
+      for (let i = 2;i < W - 2; i += 3)
+        if (q() < 0.42)
+          g.r(x + i, y, 2, 2, lit[F(q() * lit.length)]);
+    x += w + (q() < 0.3 ? 2 : 0);
   }
 };
-
-const mug = (c1 = '#fffaf0', c2 = '#c9cde6') => spr('mug' + c1, () => boxed(['.wwwwwwww..', '.wwwwwwwwww', '.wwwwwwwwwv', '.wwwwwwww.v', '.vwwwwwww.v', '.vvwwwwwwvv', '..vvvvvvv..'].map(r => r), { w: c1, v: c2 }));
-
-const glowAt = (g, cx, cy, r, c, k = 0.5) => g.glow(cx, cy, r, c, k);
-
-/* ───────── 1막: 회사로 끌려와 야근 ───────── */
+const papers = (g, x, y, n, seed) => {
+  const q = rnd(seed);
+  for (let i = 0;i < n; i++) {
+    const o = F(q() * 5) - 2, yy = y - i * 4;
+    g.r(x + o - 1, yy - 1, 32, 6, INK).r(x + o, yy, 30, 4, i % 5 === 3 ? "#ffe08a" : "#fffaf0").r(x + o, yy + 3, 30, 1, i % 5 === 3 ? "#d9a84a" : "#c9cde6");
+    if (q() < 0.35)
+      g.r(x + o + 24, yy, 5, 3, ["#ff8aa0", "#7fd8b8", "#ffcf3e"][F(q() * 3)]);
+  }
+};
+const cup = (g, x, y, c = "#fffaf0", band = "#2f9a6a") => {
+  cel(g, [c, "#c9cde6", "#ffffff"], (t, k) => t.poly([[x, y], [x + 11, y], [x + 9, y + 14], [x + 2, y + 14]], k), { d: 1, over: (t) => t.r(x + 1, y + 5, 9, 4, band).r(x - 1, y - 2, 13, 3, "#5c4a48") });
+};
+const torso = (g, o = {}) => {
+  cel(g, SKIN, (t, c) => t.r(27, 0, 10, 12, c), { d: 1 });
+  cel(g, SHIRT, (t, c) => t.poly([[26, 7], [38, 7], [52, 12], [58, 22], [60, 48], [4, 48], [6, 22], [12, 12]], c), { d: 3 });
+  g.poly([[25, 7], [32, 15], [28, 18], [22, 9]], "#ffffff").poly([[39, 7], [32, 15], [36, 18], [42, 9]], "#ffffff").l(25, 7, 29, 18, "#9fa5cc").l(39, 7, 35, 18, "#9fa5cc");
+  if (!o.noTie)
+    cel(g, TIE, (t, c) => t.poly([[29, 14], [35, 14], [34, 19], [38, 38], [33, 44], [27, 38], [30, 19]], c), { d: 1, over: (t) => {
+      for (let y = 20;y < 44; y++)
+        for (let x = 25;x < 40; x++)
+          if (t.at(x, y) === C(TIE[0]) && (x + y) % 7 < 2)
+            t.p(x, y, "#ffe27a");
+    } });
+};
 function office(f, e) {
-  const t = e.t;
-  still(f, e, 'end-office-bg', g => {
-    g.r(0, 0, g.w, 140, '#2e3760').bands(0, 128, ['#2b3358', '#313b68', '#2e3760'], 0.5);
-    for (let x = 0; x < g.w; x += 20) g.r(x, 0, 1, 128, '#283052'); // 벽 패널 이음매
-    g.glow(120, 0, 110, '#fff2c0', 0.14, 0.5);
-    // 창: 밤의 도시
-    g.r(10, 12, 80, 84, '#c9b8b4').r(13, 15, 74, 78, '#10143a').bands(15, 93, ['#10143a', '#1b2150', '#2a2f68', '#3a3a7c'], 0.4);
-    stars(g, 5, 40, 40, ['#7f88cc', '#c9cdf4', '#5d66a8']);
-    g.e(66, 32, 7, 7, '#fff3c4').e(70, 30, 6, 6, '#1b2150');
-    const q = rnd(77); for (let x = 15; x < 85; x += 7) { const h = 18 + F(q() * 28); g.r(x, 93 - h, 6, h, '#232a58'); for (let y = 93 - h + 2; y < 91; y += 4) if (q() < 0.55) g.r(x + 1, y, 2, 2, q() < 0.7 ? '#ffd878' : '#8fd0e8'); }
-    g.r(48, 15, 2, 78, '#c9b8b4').r(13, 52, 74, 2, '#c9b8b4').r(8, 94, 84, 4, '#a89a94');
-    // 시계: 밤 11시 48분
-    g.e(121, 28, 13, 13, '#2a2f58').e(121, 28, 11.5, 11.5, '#fffaf0');
-    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; g.p(121 + Math.sin(a) * 9.5, 28 - Math.cos(a) * 9.5, '#34304c'); }
-    g.l(121, 28, 121 - 1, 28 - 6, '#34304c').l(121, 28, 121 - 6, 28 + 6, '#ef3f46');
-    // 포스트잇과 게시물
-    const notes = [['#ffe27a', 150, 20], ['#ff9ab0', 160, 24], ['#8fe0c0', 154, 32], ['#ffe27a', 168, 33]]; for (const [c, x, y] of notes) g.r(x, y, 9, 9, c).r(x + 1, y + 2, 6, 1, '#9a7a30').r(x + 1, y + 5, 5, 1, '#9a7a30');
-    g.r(190, 14, 34, 44, '#e9e4f4').r(192, 16, 30, 40, '#fffaf0'); txt(g, '야근', 198, 20, '#e0323c'); g.r(194, 36, 26, 1, '#9fa5cc').r(194, 40, 22, 1, '#9fa5cc').r(194, 44, 24, 1, '#9fa5cc').r(194, 48, 18, 1, '#9fa5cc');
-    // 바닥
-    g.r(0, 138, g.w, 42, '#232a4a').r(0, 138, g.w, 2, '#3a4272'); speck(g, 4, g.w * 2, 142, 180, '#1d2340', '#2e3660');
+  const t = e.t, b = F(t * 1.2) & 1;
+  bg(f, e, "office", (g) => {
+    g.r(0, 0, 240, 180, "#39416b").r(0, 0, 240, 9, "#2a3054").r(0, 9, 240, 1, "#4d578a");
+    grad(g, 0, 16, 240, 66, ["#121737", "#161c44", "#1c2454", "#252f66", "#303b78", "#3c4788"]);
+    stars(g, 5, 0, 1, ["#fff"]);
+    const q = rnd(3);
+    for (let i = 0;i < 26; i++)
+      g.p(F(q() * 240), 17 + F(q() * 26), q() < 0.3 ? "#ffffff" : "#8f9ad8");
+    city2(g, 0, 240, 82, 21, ["#1b2149", "#20285a", "#171c40"], ["#ffd878", "#ffe9a8", "#86c8e8"], 16, 46);
+    for (const x of [0, 58, 118, 178, 236])
+      g.r(x, 14, 4, 70, "#6a75a6").r(x, 14, 1, 70, "#8d98c8").r(x + 3, 14, 1, 70, "#4a5484");
+    g.r(0, 12, 240, 4, "#6a75a6").r(0, 12, 240, 1, "#8d98c8").r(0, 82, 240, 5, "#6a75a6").r(0, 82, 240, 1, "#a5afd8").r(0, 86, 240, 1, "#454f80");
+    for (const x of [4, 206]) {
+      g.r(x, 100, 30, 20, "#232a50").r(x + 1, 101, 28, 17, "#171c3a").r(x + 12, 120, 6, 6, "#232a50");
+    }
+    g.r(0, 126, 240, 6, "#2c3460");
+    g.r(84, 3, 62, 5, "#fffbe0").r(84, 8, 62, 1, "#ffe08a");
+    wash(g, [[84, 9], [146, 9], [196, 180], [34, 180]], "#ffe9b0", 0.13);
+    wash(g, [[94, 9], [136, 9], [166, 180], [64, 180]], "#ffe9b0", 0.1);
+    g.r(10, 22, 40, 17, INK).r(11, 23, 38, 15, "#2a1a2c").r(11, 23, 38, 1, "#5a3a5c");
+    for (const [s, x] of [["23", 16], ["48", 33]])
+      txt(g, s, x, 24, "#ff5a5a");
   });
-  // 의자 등받이
-  put(f, spr('office-chair', () => new G(40, 78).e(20, 18, 17, 17, '#4a4668').r(3, 18, 34, 60, '#4a4668').r(3, 18, 5, 60, '#34304c').r(8, 24, 22, 3, '#5d5984').o(INK)), 22, 64);
-  const dy = F(t * 1.1) & 1; // 숨 쉬듯 어깨가 오르내린다
-  put(f, spr('office-me', () => upper('sad')), 36, 54 + dy);
-  // 책상
-  still(f, e, 'end-office-desk', g => {
-    g.r(0, 126, g.w, 8, '#d98432').r(0, 126, g.w, 2, '#f0a85a').r(0, 134, g.w, 46, '#8a4c2a').r(0, 134, g.w, 2, '#5c3a34').r(8, 142, 70, 34, '#7a4224').r(10, 144, 66, 30, '#8a4c2a').r(40, 156, 8, 3, '#d9a05a');
-    g.r(160, 142, 70, 34, '#7a4224').r(162, 144, 66, 30, '#8a4c2a').r(190, 156, 8, 3, '#d9a05a');
-    g.r(0, 133, g.w, 1, '#5c3a34');
-  });
-  // 키보드
-  put(f, spr('office-kb', () => { const g = new G(42, 8).r(0, 3, 42, 5, '#8d95ae').r(0, 3, 42, 1, '#c9cde6'); for (let i = 1; i < 21; i++) g.r(i * 2, 4, 1, 2, '#5c6288'); return g.o(INK); }), 92, 118);
-  // 모니터: 코드가 흐르는 화면
-  put(f, spr('office-mon', () => {
-    const g = new G(66, 62).r(0, 0, 66, 50, '#3a3d5c').r(3, 3, 60, 44, '#0f1a2e').r(0, 0, 66, 2, '#5c6288').r(28, 50, 10, 7, '#5c6288').r(18, 57, 30, 5, '#4a4d70');
-    g.r(3, 3, 60, 1, '#2e6c8a'); return g.o(INK);
-  }), 130, 62);
-  { // 화면 글자
-    const c = f.c, ox = 133, oy = 65, k = F(t * 6);
-    for (let i = 0; i < 9; i++) { const w = 8 + ((i * 7 + k * 3) % 30), ind = (i * 5 + k) % 3 * 4; c.fillStyle = i % 4 === 0 ? '#ffd878' : i % 3 === 0 ? '#8fd0e8' : '#6ae0a0'; c.fillRect(ox + 3 + ind, oy + 3 + i * 4, w, 1); }
-    if (F(t * 2.2) & 1) { c.fillStyle = '#ffffff'; c.fillRect(ox + 3 + (k % 7), oy + 39, 3, 2); }
-    f.c.save(); f.c.globalAlpha = 1; f.c.restore();
+  if (F(t) & 1) {
+    f.c.fillStyle = "#ff5a5a";
+    f.c.fillRect(29, 28, 2, 2);
+    f.c.fillRect(29, 32, 2, 2);
   }
-  // 모니터 빛이 번진다
-  put(f, spr('office-glow', () => new G(60, 40).glow(30, 20, 28, '#6a9ae8', 0.2, 0.7)), 133, 78);
-  // 커피, 서류, 울리는 전화
-  put(f, spr('office-cups', () => { const g = new G(50, 24); const cup = (x, y) => g.b(boxed(['.wwwwww.', 'wwwwwwww', 'wwwwwwww', '.wwwwww.', '..wwww..'], { w: '#fffaf0' }), x, y); cup(0, 12); cup(10, 12); cup(5, 6); g.b(boxed(['.hhhhhhh.', 'hhhhhhhhh', 'hhhhhhhhh', '.hhhhhhh.', '..hhhhh..'], { h: '#8a5a3c' }), 22, 8); return g; }), 66, 106);
-  put(f, spr('office-papers', () => { const g = new G(36, 40); for (let i = 0; i < 6; i++) g.b(boxed(['wwwwwwwwwwwwwww', 'wgggggggggggwww', 'wwwwwwwwwwwwwww', 'wgggggggwwwwwww', 'vvvvvvvvvvvvvvv'], { w: '#fffaf0', g: '#9fa5cc', v: '#c9cde6' }), (i % 2) * 2, 34 - i * 5 - (i === 5 ? 0 : 0)); return g; }), 200, 90);
-  { // 부장님 전화
-    const z = F(t * 14) & 1 && F(t) % 3 !== 2;
-    put(f, spr('office-ph', () => boxed(['kkkkkkkkkkk', 'kyyyyyyyyRR', 'kyddyddyyRR', 'kyyyyyyyyyk', 'kkkkkkkkkkk'], { k: '#4a4668', y: '#ffe03a', d: '#4a3410', R: '#ff3b3b' })), 176 + (z ? 1 : 0), 120);
+  fig(f, "of-team", 84, 100, 128, 74 + (F(t * 0.9) & 1), (g) => {
+    const V = ["#3d6fc4", "#274a8c", "#6f9ce8"];
+    cel(g, ["#ffd9b0", "#e8a882"], (t, c) => t.r(37, 0, 10, 8, c));
+    cel(g, V, (t, c) => t.poly([[34, 4], [50, 4], [66, 10], [72, 26], [72, 100], [14, 100], [14, 24], [20, 10]], c), { d: 3 });
+    g.poly([[36, 4], [48, 4], [42, 14]], "#fffaf0").r(42, 14, 1, 60, "#c9d4ff");
+    g.l(35, 5, 40, 24, "#ffcf3e").l(49, 5, 44, 24, "#ffcf3e");
+    g.b(boxed(["wwwwwwwww", "wbbbwgggw", "wbbbwwwww", "wbbbwggww", "wwwwwwwww"], { w: "#ffffff", b: "#f0a878", g: "#9fa5cc" }), 37, 23);
+  });
+  put(f, spr("ne:of-th", () => teamHead("idle")), 148, 36 + (F(t * 0.9) & 1));
+  fig(f, "of-body", 64, 48, 83, 100 + b, (g) => torso(g));
+  put(f, spr("ne:of-head", () => light(heroHead("dead"), 22, 50, 26, 34, "#9fd0ff", [0.1, 0.2, 0.3])), 93, 56 + b);
+  fig(f, "of-arm", 50, 26, 126, 94, (g) => {
+    const V = ["#3d6fc4", "#274a8c", "#6f9ce8"];
+    cel(g, V, (t, c) => t.l(34, 6, 16, 16, c, 9), { d: 2 });
+    cel(g, ["#ffd9b0", "#e8a882", "#ffeacb"], (t, c) => t.poly([[5, 13], [17, 13], [19, 23], [8, 24], [3, 20]], c), { d: 1 });
+    for (const x of [7, 11, 15])
+      g.r(x, 19, 1, 4, "#e8a882");
+  });
+  bg(f, e, "office-desk", (g) => {
+    g.r(0, 141, 240, 39, "#8a5230").r(0, 141, 240, 1, INK).r(0, 142, 240, 6, "#d98c46").r(0, 142, 240, 1, "#f6b672").r(0, 148, 240, 2, "#5c3322");
+    for (let x = 20;x < 240; x += 50)
+      g.r(x, 150, 1, 30, "#6f4028");
+    for (const y of [158, 169])
+      g.r(0, y, 240, 1, "#7c4829");
+    light(g, 115, 142, 90, 24, "#ffe0a0", [0.08, 0.16, 0.24]);
+    papers(g, 8, 138, 17, 4);
+    papers(g, 40, 138, 7, 9);
+    papers(g, 200, 138, 11, 6);
+    for (const [x, y, c] of [[46, 108, "#ffe27a"], [184, 152, "#ff9ab0"], [60, 153, "#8fe0c0"]])
+      g.r(x, y, 11, 10, INK).r(x + 1, y + 1, 9, 8, c).r(x + 3, y + 3, 5, 1, "#7a5a40").r(x + 3, y + 5, 4, 1, "#7a5a40");
+    cup(g, 164, 127);
+    cup(g, 178, 127, "#fffaf0", "#c9563c");
+  });
+  fig(f, "of-lap", 62, 36, 84, 112, (g) => {
+    cel(g, ["#8d98c4", "#5c6694", "#c9d4f4"], (t, c) => t.poly([[6, 3], [56, 3], [59, 29], [3, 29]], c), { d: 2, l: 1 });
+    g.e(31, 15, 3, 3, "#dfe6ff");
+    cel(g, ["#6a74a4", "#454e7c"], (t, c) => t.r(0, 30, 62, 4, c), { d: 1 });
+  });
+  {
+    f.c.fillStyle = F(t * 9) % 5 ? "#bfe4ff" : "#e6f6ff";
+    f.c.fillRect(91, 113, 48, 1);
   }
-  // 타자 치는 손
-  const lift = F(t * 7) % 2 ? 3 : 0; put(f, armSprite(lift), 55, 94 + dy);
-  put(f, armSprite(F(t * 7 + 1) % 2 ? 0 : 3), 51, 96 + dy);
-  steam(f, t, 72, 104, 3);
-  steam(f, t, 76, 106, 2, '#c9cde6');
-}
-
-/* ───────── 2막: 음식점에서 슬픈 회식 ───────── */
-function dinner(f, e) {
-  const t = e.t;
-  still(f, e, 'end-dinner-bg', g => {
-    g.r(0, 0, g.w, 140, '#4a2f2c').bands(0, 130, ['#3e2826', '#4a2f2c', '#563632'], 0.5);
-    for (let x = 0; x < g.w; x += 16) g.r(x, 0, 1, 130, '#3a2422'); // 나무 벽
-    g.r(0, 100, g.w, 2, '#6c4440');
-    // 메뉴판
-    const menu = (x, y, w, s) => { g.r(x, y, w, 18, '#1c1c2c').r(x + 1, y + 1, w - 2, 16, '#2c2c44'); txt(g, s, x + 4, y + 4, '#ffe9a8'); };
-    menu(8, 14, 52, '삼겹살'); menu(88, 14, 38, '소주'); menu(158, 14, 62, '된장찌개');
-    // 붉은 등
-    for (const x of [74, 140, 232]) { g.r(x, 0, 1, 12, '#34304c'); g.e(x, 22, 9, 10, '#c23d4c').e(x, 22, 6, 7, '#e8584c').r(x - 4, 12, 8, 2, '#5c1424').r(x - 4, 32, 8, 2, '#5c1424').r(x, 34, 1, 6, '#ffd75a'); g.glow(x, 22, 30, '#ffb07a', 0.22); }
-    // 바닥
-    g.r(0, 140, g.w, 40, '#3a2a2e').r(0, 140, g.w, 2, '#5c3e3c'); speck(g, 11, g.w, 144, 180, '#2e2024', '#4a3438');
-    // 뒤쪽 동료들: 어슴푸레한 실루엣
-    const pal = [['#26202c', '#6a4a52'], ['#2c2830', '#8a6a5c']];
-    [[84, 66], [140, 72]].forEach(([x, y], i) => { g.e(x + 12, y + 10, 10, 11, '#ffd0a0').e(x + 12, y + 2, 11, 6, pal[i][0]).poly([[x - 6, y + 40], [x - 2, y + 22], [x + 26, y + 22], [x + 30, y + 40]], pal[i][1]).r(x + 8, y + 10, 2, 2, INK).r(x + 15, y + 10, 2, 2, INK).r(x + 10, y + 16, 6, 1, '#8d4a44'); });
-  });
-  // 식탁: 윗면과 옆면
-  still(f, e, 'end-dinner-table', g => {
-    g.r(8, 112, 224, 9, '#c98a56').r(8, 112, 224, 2, '#e8b07a').r(8, 121, 224, 3, '#7a4a32').r(20, 124, 8, 56, '#5c3a34').r(212, 124, 8, 56, '#5c3a34').r(8, 124, 224, 1, '#3e2826');
-    // 불판
-    g.e(120, 111, 22, 4, '#2a2a3a').r(98, 108, 44, 3, '#3e3e52').e(120, 108, 19, 2.5, '#5c5c78'); g.e(120, 109, 14, 1.5, '#ff7a3c', 0.8);
-    // 반찬 그릇
-    const bowl = (x, c, d) => { g.e(x, 111, 8, 3, '#fffaf0').e(x, 110, 6, 2, c); for (let i = 0; i < 6; i++) g.p(x - 4 + i * 1.6, 110, d); };
-    bowl(68, '#d9483f', '#7a1c2c'); bowl(172, '#5aa06a', '#2f6f50'); bowl(188, '#a8683c', '#5c3a34'); bowl(54, '#f0c04a', '#c98a30');
-    // 소주병과 잔
-    for (const x of [148, 156]) { g.r(x, 96, 5, 15, '#5aa06a').r(x + 1, 90, 3, 7, '#5aa06a').r(x, 100, 5, 5, '#e8f4e8').r(x + 1, 98, 1, 12, '#8fd0a8'); g.o(INK); }
-    for (const x of [64, 96, 170]) g.r(x, 105, 4, 6, '#e8f4ff').r(x, 105, 4, 1, '#ffffff');
-  });
-  // 주인공: 상추쌈을 든 채 슬픈 표정
-  const dy = F(t * 1.0) & 1;
-  put(f, spr('dinner-me', () => upper('sad')), 14, 52 + dy);
-  put(f, spr('dinner-chair', () => new G(14, 70).r(0, 0, 14, 70, '#4a3438').r(0, 0, 3, 70, '#34242a').o(INK)), 4, 78);
-  put(f, spr('dinner-arm', () => { const g = new G(40, 34); g.l(2, 3, 9, 22, SH, 5).l(9, 22, 30, 12, SH, 5).l(3, 4, 10, 22, SHV, 2); g.e(33, 11, 3.4, 3.2, SK); return g.o(INK); }), 44, 88 + dy);
-  // 손 위의 상추쌈
-  put(f, spr('dinner-wrap', () => { const g = new G(20, 14).e(10, 7, 9, 5.4, '#5aa06a').e(10, 6, 7.5, 3.6, '#8fd098').e(8, 6, 3, 2, '#d9684f').e(12, 6, 3, 2, '#fffaf0').r(4, 7, 12, 1, '#2f6f50'); return g.o(INK); }), 70, 92 + dy);
-  // 땀방울
-  { const u = (t * 0.8) % 1; put(f, spr('dinner-sweat', () => boxed(['.D.', 'DTD', 'DDD', '.D.'], { D: '#7fd4ff', T: '#ffffff' })), 56, 58 + R(u * 14)); }
-  // 불판 연기
-  for (let i = 0; i < 4; i++) { const u = (t * 0.35 + i / 4) % 1, x = 112 + i * 5 + Math.sin(u * 8 + i) * 4, y = 106 - u * 62; f.c.fillStyle = u < 0.5 ? '#e8e4f4' : '#9a98b8'; const s = u < 0.3 ? 3 : u < 0.7 ? 4 : 2; f.c.fillRect(R(x), R(y), s, s); }
-  // 건너편 부장님: 건배를 외친다
-  put(f, spr('dinner-boss', () => bossArt('talk', 0)), 160, 62);
-  { const n = F(t * 3) & 1;
-    put(f, spr('dinner-cheer' + n, () => { const g = new G(48, 26); g.r(2, 2, 44, 20, '#ffe03a').r(1, 4, 46, 16, '#ffe03a').r(8, 22, 5, 2, '#ffe03a').r(7, 23, 3, 2, '#ffe03a'); txt(g, '원샷!', 12, 6, '#3a2410'); g.r(2, 2, 44, 1, '#fff6a8'); return g.o(INK); }), 126, 30 + (n ? 0 : 1)); }
-  // 부장님의 잔
-  put(f, spr('dinner-glass', () => new G(7, 8).r(1, 0, 5, 6, '#e8f4ff').r(1, 0, 5, 1, '#ffffff').r(2, 6, 3, 2, '#c9cde6').o(INK)), 156, 100 - F(Math.abs(Math.sin(t * 3)) * 2));
-}
-
-/* ───────── 3막: 카페에서 노트북 야근 ───────── */
-function cafe(f, e) {
-  const t = e.t;
-  still(f, e, 'end-cafe-bg', g => {
-    g.r(0, 0, g.w, 140, '#2a2c3e').bands(0, 130, ['#262838', '#2c2e42', '#2a2c3e'], 0.5);
-    // 큰 창: 밤의 고속도로
-    g.r(120, 12, 112, 100, '#c9b8b4').r(123, 15, 106, 94, '#0c1030').bands(15, 109, ['#0c1030', '#151a42', '#202458'], 0.5);
-    stars(g, 9, 24, 40, ['#7f88cc', '#c9cdf4']);
-    g.r(123, 70, 106, 39, '#1c1838').r(123, 70, 106, 1, '#4c4a78');
-    g.r(123, 86, 106, 1, '#5c5a88'); for (let x = 126; x < 228; x += 14) g.r(x, 94, 7, 1, '#d8d4f0');
-    g.r(182, 40, 40, 22, '#2f7a50').r(184, 42, 36, 18, '#1f5a38'); txt(g, '서울', 192, 46, '#ffffff'); g.r(200, 62, 2, 8, '#6a7094');
-    g.r(173, 15, 3, 94, '#c9b8b4').r(123, 60, 106, 3, '#c9b8b4');
-    // 천장 조명
-    for (const x of [30, 90, 160]) { g.r(x, 0, 1, 14, '#34304c'); g.e(x, 18, 8, 5, '#ffd878').r(x - 8, 17, 16, 1, '#ffb84e'); g.glow(x, 26, 32, '#ffd98a', 0.28, 0.9); }
-    // 칠판 메뉴
-    g.r(70, 22, 60, 46, '#3a3a2c').r(72, 24, 56, 42, '#1c2a24'); txt(g, '아메리카노', 75, 29, '#f4f0d8'); txt(g, '와이파이', 75, 43, '#f4f0d8'); txt(g, '야근', 75, 55, '#f4a0a0');
-    // 24시 네온
-    g.r(8, 14, 60, 15, '#1c1224').r(9, 15, 58, 13, '#2c1a34'); txt(g, '24시', 14, 17, '#ff6ab0'); g.glow(38, 22, 40, '#ff6ab0', 0.16, 0.6);
-    // 바닥
-    g.r(0, 140, g.w, 40, '#2e2430').r(0, 140, g.w, 2, '#4a3a48'); speck(g, 6, g.w, 144, 180, '#24202a', '#3c3040');
-  });
-  // 화분
-  put(f, spr('cafe-plant', () => { const g = new G(24, 44); g.poly([[4, 30], [20, 30], [17, 44], [7, 44]], '#c26a4a').r(3, 28, 18, 3, '#e08a62'); for (const [x, y, r] of [[12, 16, 9], [6, 20, 6], [18, 20, 6], [12, 8, 6]]) g.e(x, y, r * 0.7, r, '#3f9a5c'); return g.o(INK); }), 100, 98);
-  const dy = F(t * 1.0) & 1;
-  put(f, spr('cafe-chair', () => new G(14, 66).r(0, 0, 14, 66, '#5c3a34').r(0, 0, 3, 66, '#3e2826').o(INK)), 4, 82);
-  put(f, spr('cafe-me', () => upper('sad')), 18, 56 + dy);
-  // 탁자
-  still(f, e, 'end-cafe-table', g => {
-    g.r(0, 126, g.w, 8, '#b8682c').r(0, 126, g.w, 2, '#e0a05a').r(0, 134, g.w, 2, '#6f3a2c').r(110, 136, 10, 44, '#5c3a34').r(60, 172, 110, 8, '#5c3a34');
-  });
-  // 노트북(옆모습): 화면은 왼쪽을 본다
-  put(f, spr('cafe-laptop', () => {
-    const g = new G(60, 56), out = new G(60, 56);
-    g.poly([[4, 50], [56, 50], [58, 54], [2, 54]], '#8d95ae');
-    g.poly([[10, 6], [24, 4], [30, 50], [16, 50]], '#3a3d5c').poly([[13, 9], [22, 8], [26, 46], [18, 46]], '#bfe4ff');
-    for (let i = 0; i < 8; i++) g.r(15 + i * 0.8, 12 + i * 4, 6 - i % 3, 1, i % 3 ? '#6ae0a0' : '#ffd878');
-    g.r(34, 46, 20, 4, '#5c6288'); g.r(32, 49, 24, 1, '#c9cde6');
-    return out.b(g.o(INK), 0, 0, true);
-  }), 88, 78);
-  put(f, spr('cafe-lglow', () => new G(60, 60).glow(30, 30, 28, '#bfe4ff', 0.18, 0.9)), 100, 86);
-  // 커피와 케이크
-  put(f, spr('cafe-cup', () => boxed(['.wwwwwwww..', '.wwwwwwwwww', '.wwwwwwwwwv', '.wwwwwwww.v', '.vwwwwwww.v', '.vvwwwwwwvv', '..vvvvvvv..'], { w: '#fffaf0', v: '#c9cde6' })), 150, 114);
-  put(f, spr('cafe-cake', () => { const g = new G(26, 14); g.e(13, 11, 13, 3, '#fffaf0').poly([[3, 10], [22, 10], [18, 3], [6, 3]], '#fff0c8').r(6, 3, 12, 2, '#d9483f').r(10, 1, 3, 3, '#d9483f').p(11, 0, '#3f9a5c'); return g.o(INK); }), 180, 114);
-  put(f, spr('cafe-ph', () => boxed(['kkkkkkkkkkk', 'kyyyyyyyyRR', 'kyddyddyyRR', 'kyyyyyyyyyk', 'kkkkkkkkkkk'], { k: '#4a4668', y: '#ffe03a', d: '#4a3410', R: '#ff3b3b' })), 206 + (F(t * 14) & 1 && F(t) % 3 !== 2 ? 1 : 0), 120);
-  put(f, armSprite(F(t * 7) % 2 ? 3 : 0), 56, 100 + dy);
-  put(f, armSprite(F(t * 7 + 1) % 2 ? 0 : 3), 52, 102 + dy);
-  steam(f, t, 154, 112, 3);
-  // 지나가는 헤드라이트
-  { const c = f.c; for (let i = 0; i < 4; i++) { const u = (t * 0.28 + i * 0.27) % 1, x = 126 + u * 100; c.fillStyle = i & 1 ? '#fff6c4' : '#ff6a6a'; c.fillRect(F(x), 80 + (i % 2) * 6, 3, 1); c.fillRect(F(x) - 3, 80 + (i % 2) * 6, 2, 1); } }
-}
-
-/* ───────── 4막: 집 문 앞에서 걸려 온 전화 ───────── */
-function doorstep(f, e) {
-  const t = e.t;
-  still(f, e, 'end-door-bg', g => {
-    g.bands(0, 150, ['#0e1230', '#151a42', '#22285c', '#33336e'], 0.45); stars(g, 31, 30, 40, ['#7f88cc', '#c9cdf4', '#5d66a8']);
-    g.e(34, 22, 7, 7, '#fff3c4').e(38, 20, 6, 6, '#151a42');
-    // 집 벽
-    g.r(90, 40, 150, 120, '#8a4e50'); for (let y = 42; y < 156; y += 4) for (let x = 90; x < 240; x += 8) { const o = y & 4 ? 4 : 0, k = (x * 5 + y * 3) % 11; g.r(x + o, y, 7, 3, k < 3 ? '#a8545c' : k < 7 ? '#9a585a' : '#914f54'); }
-    g.poly([[84, 40], [112, 14], [240, 14], [240, 40]], '#4a5a8c'); for (let y = 14; y < 40; y += 5) g.r(84, y, 156, 1, '#34406c'); g.r(84, 39, 156, 3, '#e3d3c9');
-    // 창문(불 켜짐)
-    g.r(104, 62, 40, 34, '#e3d3c9').r(107, 65, 34, 28, '#ffd878').r(107, 65, 34, 3, '#ffb84e').r(123, 65, 2, 28, '#e3d3c9').r(107, 78, 34, 1, '#e3d3c9').r(100, 96, 48, 3, '#c9b4ae');
-    // 현관문과 문패
-    g.r(168, 66, 46, 90, '#e3d3c9').r(171, 69, 40, 87, '#2f7a80').r(171, 69, 40, 3, '#1f5560').r(176, 76, 14, 30, '#3f979a').r(194, 76, 14, 30, '#3f979a').r(176, 112, 14, 36, '#3f979a').r(194, 112, 14, 36, '#3f979a').r(200, 108, 5, 4, '#ffe27a');
-    g.r(172, 50, 38, 14, '#fff3da').r(172, 50, 38, 1, '#ffffff').r(172, 63, 38, 1, '#b89a80'); txt(g, '우리집', 180, 52, '#7c3f34');
-    // 현관등 불빛
-    g.glow(191, 40, 60, '#ffe9a0', 0.4, 0.9); g.r(186, 40, 10, 6, '#fff6cc').r(184, 38, 14, 3, '#4a4262');
-    // 바닥과 계단
-    g.r(0, 154, g.w, 26, '#3a3a5c').r(0, 154, g.w, 2, '#6c6690'); speck(g, 5, g.w * 2, 158, 180, '#2e2e4c', '#4c4c72');
-    g.r(150, 150, 80, 8, '#c9c0cc').r(150, 150, 80, 2, '#e8e0ee').r(150, 158, 80, 2, '#7c748c'); g.r(130, 156, 100, 8, '#a89eb0').r(130, 156, 100, 2, '#c9c0cc');
-    // 현관 앞 화분과 우편함
-    for (const a of [100, 224]) { g.poly([[a, 148], [a + 14, 148], [a + 12, 160], [a + 2, 160]], '#c26a4a').r(a - 1, 146, 16, 3, '#e08a62'); g.e(a + 7, 138, 8, 10, '#3f9a5c').e(a + 4, 141, 4, 5, '#5c8c5a'); }
-    g.r(80, 124, 16, 20, '#d9483f').r(80, 124, 16, 3, '#ff8a7a').r(86, 144, 4, 16, '#6a6a8a');
-  });
-  put(f, spr('door-bag', CASE), 52, 134);
-  // 계단에 걸터앉은 주인공: 무릎 위에 노트북, 귀에는 전화
-  const dy = F(t * 1.1) & 1;
-  put(f, spr('door-me', () => {
-    const g = new G(90, 96);
-    L_(g, 90, 96, t => { t.poly([[18, 60], [60, 58], [88, 62], [88, 76], [60, 78], [20, 80]], PANT).poly([[60, 76], [86, 72], [90, 96], [66, 96]], PANTS).poly([[60, 58], [88, 62], [88, 66], [60, 64]], PANTS).r(70, 90, 22, 6, '#a9623a').r(70, 94, 22, 2, '#6f3a2c'); });
-    g.b(upper('sad'), 4, 8);
-    L_(g, 90, 96, t => t.poly([[26, 52], [56, 56], [52, 70], [28, 66]], SH)); // 접힌 팔뚝
-    return g;
-  }), 56, 76 + dy);
-  // 무릎 위 노트북
-  put(f, spr('door-laptop', () => {
-    const g = new G(44, 38);
-    g.poly([[0, 30], [38, 30], [42, 34], [2, 34]], '#8d95ae');
-    g.poly([[24, 4], [38, 2], [42, 30], [30, 30]], '#3a3d5c').poly([[26, 7], [36, 6], [38, 27], [30, 27]], '#bfe4ff');
-    for (let i = 0; i < 5; i++) g.r(28 + i * 0.5, 9 + i * 4, 6 - i % 3, 1, i % 2 ? '#6ae0a0' : '#ffd878');
-    return g.o(INK);
-  }), 98, 112 + dy);
-  put(f, spr('door-lglow', () => new G(60, 50).glow(24, 24, 22, '#bfe4ff', 0.2, 0.8)), 98, 108);
-  // 귀에 댄 전화
-  put(f, spr('door-ph', () => boxed(['kkkk', 'kyyk', 'kyyk', 'kyyk', 'kyyk', 'kyyk', 'kkkk'], { k: '#4a4668', y: '#ffe03a' })), 80 + (F(t * 12) & 1), 54 + dy);
-  put(f, armSprite(F(t * 7) % 2 ? 2 : 0), 82, 124 + dy);
-  shot(f, e, { kind: 'talk', x: 190, y: 120, age: 0.1 + (F(t * 2) & 1) * 0.1, n: 0 });
-  steam(f, t, 190, 84, 0);
-}
-
-/* ───────── 트루엔딩: 잠옷 차림으로 숙면 ───────── */
-function sleep(f, e) {
-  const t = e.t;
-  still(f, e, 'end-sleep-bg', g => {
-    g.r(0, 0, g.w, 140, '#3b3470').bands(0, 130, ['#2c2860', '#3b3470', '#4c4486'], 0.5);
-    // 달이 걸린 창
-    g.r(124, 14, 90, 78, '#e8dccc').r(127, 17, 84, 72, '#10143a').bands(17, 89, ['#10143a', '#1b2150', '#2a2f68'], 0.45); stars(g, 12, 34, 50, ['#9fa8e8', '#fff6c4', '#7f88cc']);
-    g.e(190, 40, 16, 16, '#fff3c4').e(197, 36, 14, 14, '#1b2150'); g.glow(190, 40, 40, '#fff3c4', 0.12);
-    g.r(167, 17, 3, 72, '#e8dccc').r(127, 50, 84, 3, '#e8dccc').r(120, 90, 98, 4, '#c9b4ae');
-    // 커튼
-    g.poly([[118, 12], [140, 12], [134, 96], [116, 96]], '#d9708a').poly([[220, 12], [200, 12], [206, 96], [222, 96]], '#d9708a');
-    for (let x = 120; x < 136; x += 4) g.r(x, 14, 1, 80, '#b8506a'); for (let x = 202; x < 220; x += 4) g.r(x, 14, 1, 80, '#b8506a');
-    // 벽 장식: 퇴근 시계와 액자
-    g.r(14, 22, 50, 38, '#e8dccc').r(17, 25, 44, 32, '#8fd0c4'); txt(g, '퇴근', 25, 32, '#ffffff'); g.r(20, 46, 38, 2, '#fff3c4');
-    g.r(70, 40, 24, 30, '#e8dccc').r(72, 42, 20, 26, '#f4c8a0').e(82, 52, 5, 5, '#ffd0a0').poly([[72, 68], [92, 68], [92, 60], [82, 56], [72, 62]], '#5aa06a');
-    // 바닥
-    g.r(0, 146, g.w, 34, '#4a3a5c').r(0, 146, g.w, 2, '#6a5a80'); speck(g, 14, g.w, 150, 180, '#3c2e4c', '#5a4a70');
-    g.r(6, 150, 70, 22, '#c9567a').r(6, 150, 70, 2, '#e07a98'); // 러그
-    // 침대 프레임
-    g.r(70, 110, 160, 38, '#7a4a32').r(70, 110, 160, 2, '#a8683c').r(66, 84, 10, 70, '#5c3a34').r(66, 84, 10, 3, '#a8683c').r(224, 98, 8, 56, '#5c3a34');
-  });
-  // 협탁과 전등
-  put(f, spr('sleep-stand', () => { const g = new G(34, 56); g.r(2, 24, 30, 32, '#7a4a32').r(2, 24, 30, 3, '#a8683c').r(6, 34, 22, 14, '#5c3a34').r(15, 40, 4, 2, '#d9a05a'); g.r(16, 14, 2, 10, '#8d95ae').poly([[6, 4], [28, 4], [24, 14], [10, 14]], '#ffd878').r(6, 3, 22, 2, '#fff6cc'); g.r(7, 20, 7, 4, '#fffaf0'); return g.o(INK); }), 232 - 34 + 0, 70);
-  put(f, spr('sleep-glow', () => new G(120, 90).glow(60, 40, 50, '#ffe0a0', 0.34, 0.8)), 150, 50);
-  // 매트리스와 베개
-  put(f, spr('sleep-mattress', () => { const g = new G(152, 26); g.r(0, 6, 152, 20, '#fffaf0').r(0, 6, 152, 3, '#ffffff').r(0, 22, 152, 4, '#c9cde6'); return g.o(INK); }), 76, 100);
-  put(f, spr('sleep-pillow', () => { const g = new G(56, 22); g.e(28, 11, 27, 10, '#fffaf0').e(28, 9, 22, 6, '#ffffff').r(2, 16, 52, 3, '#c9cde6'); return g.o(INK); }), 78, 86);
-  // 누운 주인공: 얼굴이 천장을 본다
-  const br = F(t * 0.9) & 1;
-  put(f, spr('sleep-head', () => rotCCW(bigHead('sleep')).o(INK)), 82, 56 + br);
-  // 이불: 줄무늬 잠옷 위로 끌어올렸다
-  put(f, spr('sleep-blanket', () => {
-    const g = new G(124, 46);
-    L_(g, 124, 46, t => {
-      t.poly([[0, 14], [10, 6], [34, 4], [52, 8], [68, 4], [94, 8], [116, 14], [124, 26], [124, 46], [0, 46]], '#6a78d0')
-        .poly([[0, 14], [10, 6], [12, 10], [3, 20], [3, 46], [0, 46]], '#8a96e0');
-      for (let x = 6; x < 124; x += 12) t.rd(x, 8, 5, 38, '#4a56a8', 0.5);
-      for (let y = 18; y < 46; y += 12) t.r(0, y, 124, 2, '#a4aef0');
+  say(f, "office", "하나만 더!", 148, 9 + (F(t * 2) & 1), "#ffffff");
+  {
+    const u = t * 0.6 % 1;
+    fig(f, "of-sweat", 6, 8, 88, 70 + R(u * 12), (g) => {
+      g.s([".D.", "DTD", "DDD", ".D."], 1, 1, { D: "#7fd4ff", T: "#ffffff" }).o(INK);
     });
-    L_(g, 124, 46, t => t.poly([[0, 12], [10, 5], [13, 13], [3, 22]], SH).r(3, 12, 8, 2, '#ef3f46'));
-    return g;
-  }), 106, 84 + br);
-  // 이불 밖으로 나온 발과 슬리퍼
-  put(f, spr('sleep-feet', () => { const g = new G(28, 14); g.r(0, 3, 18, 8, SK).r(0, 8, 18, 3, SKS).r(14, 0, 12, 4, '#ef3f46'); return g.o(INK); }), 214, 106);
-  // 고양이가 이불 위에서 동그랗게 잔다
-  put(f, spr('sleep-cat', () => { const g = new G(34, 20); g.e(16, 13, 15, 6.4, '#ffa64a').e(8, 11, 7, 6, '#ffa64a').poly([[4, 7], [5, 2], [9, 6]], '#ffa64a').poly([[10, 6], [13, 2], [14, 7]], '#ffa64a').r(5, 11, 3, 1, INK).r(10, 11, 3, 1, INK).r(25, 8, 7, 4, '#d66a28').r(24, 12, 3, 5, '#fff3dc'); for (let i = 0; i < 4; i++) g.r(14 + i * 4, 9, 2, 8, '#d66a28'); return g.o(INK); }), 130, 76 + br);
-  // 코 고는 숨과 ZZZ
-  for (let i = 0; i < 3; i++) { const u = (t * 0.3 + i / 3) % 1, sz = 1 + i; put(f, spr('sleep-z' + i, () => boxed(['kkkkk', '...k.', '..k..', '.k...', 'kkkkk'], { k: '#dfe8ff' }).o('#6a78d0')), 100 + u * 30 + i * 6, 70 - u * 40 - i * 4 + Math.sin(u * 7) * 2); void sz; }
-  // 방 한쪽: 던져 둔 서류가방과 걸어 둔 넥타이
-  put(f, spr('sleep-bag', CASE), 14, 128);
-  put(f, spr('sleep-tie', () => boxed(['RRR', 'RyR', '.R.', 'RyR', 'RRR', 'RyR', '.R.', '.q.'], { R: '#ef3f46', y: '#ffe27a', q: '#b3243c' })), 82, 36);
-  // 협탁 위 시계: 새벽 2시
-  { const c = f.c; c.fillStyle = '#ff6a6a'; c.fillRect(211, 88, 1, 1); }
-  // 별빛이 깜박인다
-  { const c = f.c; for (let i = 0; i < 5; i++) if ((F(t * 2 + i * 1.7) % 3) === 0) { c.fillStyle = '#ffffff'; c.fillRect(132 + i * 14, 24 + (i * 11) % 30, 1, 1); } }
+  }
 }
-
-/* ───────── 진입점 ───────── */
-const SCENES = { 'sad-1': office, 'sad-2': dinner, 'sad-3': cafe, 'sad-4': doorstep, true: sleep };
-
+function dinner(f, e) {
+  const t = e.t, b = F(t * 1.3) & 1;
+  bg(f, e, "dinner", (g) => {
+    g.r(0, 0, 240, 180, "#6f3f2c");
+    for (let x = 0;x < 240; x += 20)
+      g.r(x, 0, 1, 130, "#54301f").r(x + 1, 0, 1, 130, "#84503a");
+    g.r(0, 92, 240, 4, "#8f5a3c").r(0, 92, 240, 1, "#b87a52").r(0, 96, 240, 34, "#54301f");
+    g.r(8, 14, 74, 56, INK).r(9, 15, 72, 54, "#c08a5c").r(9, 15, 72, 1, "#e8b884");
+    grad(g, 12, 18, 66, 48, ["#1c1a48", "#2a2360", "#432c74", "#6a3a80"]);
+    g.r(12, 52, 66, 14, "#1e1c4c");
+    g.r(12, 46, 66, 3, "#c9546a").r(12, 46, 66, 1, "#ff9a8a");
+    for (let x = 15;x < 78; x += 12)
+      g.r(x, 49, 3, 8, "#8d3a5c").p(x + 1, 44, "#fff3b0").p(x + 1, 43, "#fff3b0").r(x + 1, 54, 1, 9, "#c98a5a");
+    g.poly([[18, 46], [34, 34], [50, 46], [48, 46], [34, 36], [20, 46]], "#ff9a8a");
+    g.r(44, 18, 2, 48, "#c08a5c");
+    for (const [s, x, y, c] of [["삼겹살", 142, 8, "#fff3da"], ["소주", 196, 12, "#ffe9b0"]]) {
+      const w = tw(s) + 10;
+      g.r(x - 1, y - 1, w + 2, 19, INK).r(x, y, w, 17, c).r(x, y + 16, w, 1, "#c9a884").r(x + w / 2 - 2, y - 2, 4, 3, "#e8323c");
+      txt(g, s, x + 5, y + 4, "#8d2a28");
+    }
+    light(g, 120, 96, 130, 84, "#ffb05a", [0.06, 0.12, 0.2, 0.28]);
+  });
+  fig(f, "di-duct", 40, 96, 100, 0, (g) => {
+    cel(g, ["#aab2cc", "#6f7698", "#e8ecf8"], (t, c) => t.r(14, 0, 12, 76, c).poly([[14, 74], [26, 74], [37, 90], [3, 90]], c), { d: 3, l: 2 });
+    for (let y = 6;y < 74; y += 7)
+      g.r(14, y, 12, 1, "#7d85a8");
+  });
+  fig(f, "di-body", 64, 60, 24, 94 + b, (g) => torso(g));
+  put(f, spr("ne:di-head", () => light(heroHead("cry", 2), 40, 34, 34, 34, "#ffb05a", [0.06, 0.12])), 34, 50 + b);
+  fig(f, "di-chief", 86, 70, 138, 90, (g) => {
+    const U = ["#fff3e0", "#d9bfae", "#ffffff"];
+    cel(g, U, (t, c) => t.poly([[30, 4], [56, 4], [72, 12], [80, 30], [82, 70], [6, 70], [8, 30], [14, 12]], c), { d: 3 });
+    g.poly([[34, 4], [52, 4], [43, 16]], "#ff9d78").l(34, 4, 43, 18, "#c9a89a").l(52, 4, 43, 18, "#c9a89a");
+    for (const y of [26, 38, 50])
+      g.r(43, y, 2, 2, "#c9a89a");
+  });
+  put(f, spr("ne:di-ch", () => chiefHead("drunk", true)), 158, 50 + (F(t * 2.2) & 1));
+  fig(f, "di-arm", 78, 50, 92, 84, (g) => {
+    cel(g, ["#fff3e0", "#d9bfae", "#ffffff"], (t, c) => t.l(60, 22, 42, 24, c, 10), { d: 2 });
+    cel(g, ["#3f9a5c", "#25683c", "#8fd8a0"], (t, c) => t.poly([[42, 12], [47, 24], [22, 34], [17, 23]], c).poly([[20, 26], [22, 32], [8, 36], [7, 32]], c), { d: 2, over: (t) => t.poly([[35, 16], [39, 26], [29, 30], [25, 20]], "#f4f8e8").l(29, 24, 35, 22, "#3f9a5c") });
+    cel(g, ["#ff9d78", "#d96f50", "#ffc6a0"], (t, c) => t.e(43, 24, 6.5, 6.5, c), { d: 1 });
+    for (const y of [21, 24, 27])
+      g.r(38, y, 5, 1, "#d96f50");
+  });
+  bg(f, e, "dinner-table", (g) => {
+    g.poly([[10, 136], [230, 136], [240, 158], [0, 158]], "#c98246").r(10, 135, 220, 1, INK).poly([[10, 136], [230, 136], [231, 138], [9, 138]], "#eeb278").r(0, 158, 240, 6, "#7a4426").r(0, 158, 240, 1, "#eeb278").r(0, 164, 240, 16, "#3a2018").r(0, 164, 240, 1, INK);
+    light(g, 120, 146, 66, 16, "#ffb05a", [0.15, 0.3, 0.42]);
+    g.e(120, 147, 31, 9.5, INK).e(120, 146, 29, 8.5, "#5c5f7c").e(120, 145.5, 27, 7, "#2c2c42");
+    for (let x = 98;x < 144; x += 4)
+      g.r(x, 141, 1, 10, "#4a4c68");
+    for (const [x, y] of [[102, 143], [113, 141], [126, 142], [137, 145], [108, 148], [122, 148]])
+      g.r(x - 1, y - 1, 11, 5, INK).r(x, y, 9, 3, "#c9604a").r(x, y, 9, 1, "#ffc0a0").r(x + 2, y + 1, 5, 1, "#f0a080");
+    const dish = (x, y, c, d) => {
+      g.e(x, y, 10.5, 4.8, INK).e(x, y - 0.4, 9.4, 3.8, "#fffaf0").e(x, y - 1, 7, 2.4, c);
+      const q = rnd(x);
+      for (let i = 0;i < 7; i++)
+        g.p(x - 5 + q() * 10, y - 2 + q() * 2.4, d);
+    };
+    dish(64, 153, "#e0483c", "#8d1c28");
+    dish(178, 151, "#5aa85a", "#2f7040");
+    dish(42, 144, "#ffd25a", "#c98a1e");
+    dish(86, 152, "#f4f0e0", "#b8a878");
+    for (const [x, y] of [[200, 122], [210, 125], [220, 121]])
+      cel(g, ["#3f9a5c", "#25683c", "#8fd8a0"], (t, c) => t.r(x, y + 8, 8, 20, c).r(x + 2, y, 4, 9, c), { d: 1, over: (t) => t.r(x, y + 14, 8, 7, "#f4f8e8").r(x + 2, y + 16, 4, 2, "#e8323c") });
+  });
+  fig(f, "di-cup", 40, 34, 70, 108 + b, (g) => {
+    cel(g, SHIRT, (t, c) => t.l(1, 24, 12, 16, c, 8), { d: 2 });
+    cel(g, ["#e8f6ff", "#a8c8e0", "#ffffff"], (t, c) => t.poly([[18, 3], [30, 3], [28, 17], [20, 17]], c), { d: 1, over: (t) => t.r(20, 9, 8, 6, "#bfe4f4").r(20, 8, 8, 1, "#ffffff") });
+    cel(g, SKIN, (t, c) => t.e(18, 16, 5, 5, c).e(29, 17, 4, 4.4, c), { d: 1 });
+    g.r(17, 13, 5, 1, SKIN[1]).r(17, 16, 5, 1, SKIN[1]);
+  });
+  for (let i = 0;i < 3; i++) {
+    f.c.fillStyle = i & 1 ? "#ffffff" : "#bfe4f4";
+    f.c.fillRect(97 - i, 117 + (F(t * 20) + i * 3) % 8, 1, 2);
+  }
+  for (const [x, o] of [[48, 0], [64, 0.5]]) {
+    const u = (t * 0.7 + o) % 1;
+    f.c.fillStyle = "#8fd8ff";
+    f.c.fillRect(x, 87 + R(u * 12) + b, 2, 3);
+    f.c.fillStyle = "#ffffff";
+    f.c.fillRect(x, 87 + R(u * 12) + b, 1, 1);
+  }
+  for (let i = 0;i < 5; i++) {
+    const u = (t * 0.4 + i / 5) % 1, s = u < 0.4 ? 5 : u < 0.75 ? 4 : 2;
+    f.c.fillStyle = u < 0.5 ? "#f4e4da" : "#c9a898";
+    f.c.fillRect(R(112 + i * 4 + Math.sin(u * 7 + i) * 4), R(138 - u * 46), s, s - 1);
+  }
+  for (let i = 0;i < 5; i++) {
+    const u = (t * 1.1 + i * 0.23) % 1;
+    f.c.fillStyle = u < 0.5 ? "#fff3b0" : "#ff8a3c";
+    f.c.fillRect(R(102 + i * 9 + Math.sin(i * 9 + u * 4) * 3), R(142 - u * 16), 1, 1);
+  }
+  say(f, "dinner", "한 잔 더!", 140, 32 + (F(t * 2) & 1), "#ffe03a", "#4a2410");
+}
+function cafe(f, e) {
+  const t = e.t, b = F(t * 0.8) & 1;
+  bg(f, e, "cafe", (g) => {
+    g.r(0, 0, 240, 180, "#1c2a48");
+    for (let y = 0;y < 150; y += 6) {
+      g.r(0, y, 240, 1, "#16223c");
+      for (let x = y / 6 & 1 ? 8 : 0;x < 240; x += 16)
+        g.r(x, y, 1, 6, "#16223c");
+    }
+    g.r(30, 4, 180, 21, INK).r(31, 5, 178, 19, "#3a1f3c").r(31, 5, 178, 1, "#6a3a64");
+    txt(g, "24시 카페", 92, 9, "#ffd0e8");
+    g.r(84, 8, 1, 13, "#ff6ab0").r(153, 8, 1, 13, "#ff6ab0");
+    for (const x of [46, 182])
+      g.s(["..p..p.....", ".p..p......", "..p..p.....", "...........", "pppppppp...", "p......ppp.", "p......p..p", "p......ppp.", ".p....p....", "..pppp....."], x, 10, { p: "#ff8ac4" });
+    light(g, 120, 14, 120, 22, "#ff6ab0", [0.07, 0.14]);
+    g.r(10, 30, 220, 106, INK).r(11, 31, 218, 104, "#4a3a44").r(11, 31, 218, 1, "#7a6068");
+    g.r(15, 35, 210, 96, "#c07a48");
+    for (let x = 15;x < 225; x += 14)
+      g.r(x, 35, 1, 96, "#ad6a3c");
+    g.r(15, 35, 210, 8, "#8f5230");
+    for (const y of [62, 80])
+      g.r(150, y, 66, 3, "#7a4426").r(150, y, 66, 1, "#e0a468");
+    const q = rnd(8);
+    for (const y of [62, 80])
+      for (let x = 153;x < 212; x += 8) {
+        const h = 6 + F(q() * 6);
+        g.r(x, y - h, 6, h, ["#e8dcc8", "#5aa06a", "#d9584a", "#5c8cc8", "#ffcf6a"][F(q() * 5)]).r(x, y - h, 1, h, "#ffffff");
+      }
+    g.r(24, 48, 56, 36, "#5c3322").r(26, 50, 52, 32, "#26382f");
+    txt(g, "라떼", 31, 53, "#f4f0d8");
+    txt(g, "커피", 31, 67, "#f4f0d8");
+    for (const y of [58, 72])
+      g.r(56, y, 16, 1, "#9fc0a8");
+    for (const x of [60, 120, 180]) {
+      g.r(x, 35, 1, 8, INK);
+      cel(g, ["#ffcf5a", "#e89a2e", "#fff3b0"], (t, c) => t.poly([[x - 4, 42], [x + 5, 42], [x + 10, 49], [x - 9, 49]], c), { d: 1 });
+      g.r(x - 4, 50, 9, 2, "#fffbe0");
+      light(g, x, 66, 46, 36, "#ffe9a0", [0.08, 0.16, 0.26]);
+    }
+    g.r(0, 140, 240, 40, "#141d36").r(0, 139, 240, 2, "#3a4a78").r(0, 141, 240, 1, "#0e1528");
+    const p = rnd(4);
+    for (let i = 0;i < 70; i++) {
+      const y = 146 + F(p() * 32), w = 8 + F(p() * 22), x = 10 + F(p() * 200);
+      g.r(x, y, w, 1, p() < 0.5 ? "#8a5a4a" : p() < 0.5 ? "#5c4254" : "#c98a54");
+    }
+    for (let i = 0;i < 16; i++)
+      g.r(70 + F(p() * 90), 144 + F(p() * 12), 10 + F(p() * 12), 1, "#ffc06a");
+    for (let i = 0;i < 12; i++)
+      g.r(40 + F(p() * 150), 164 + F(p() * 14), 10 + F(p() * 12), 1, "#a8487c");
+  });
+  fig(f, "ca-body", 64, 38, 88, 92, (g) => {
+    torso(g);
+  });
+  put(f, spr("ne:ca-head", () => light(heroHead("tired", -1), 22, 52, 26, 30, "#bfe4ff", [0.1, 0.2, 0.28])), 98, 49 + b);
+  fig(f, "ca-arm", 40, 52, 122, 84, (g) => {
+    cel(g, SHIRT, (t, c) => t.poly([[18, 15], [27, 14], [33, 44], [22, 48], [17, 30]], c), { d: 2 });
+    cel(g, SKIN, (t, c) => t.poly([[12, 2], [20, 4], [26, 14], [18, 18], [11, 10]], c), { d: 1 });
+    g.l(14, 4, 20, 12, SKIN[1]);
+  });
+  bg(f, e, "cafe-bar", (g) => {
+    g.r(15, 126, 210, 6, "#8a4e2c").r(15, 126, 210, 1, "#f0b070").r(15, 125, 210, 1, INK);
+    const cups = [[34, 112], [47, 112], [60, 112], [40, 98], [53, 98], [47, 84]];
+    for (const [x, y] of cups)
+      cup(g, x, y, "#fffaf0", "#c9563c");
+    cel(g, ["#8d98c4", "#5c6694", "#c9d4f4"], (t, c) => t.poly([[94, 103], [140, 103], [143, 126], [91, 126]], c), { d: 2 });
+    g.e(117, 114, 3, 3, "#dfe6ff").r(97, 102, 40, 1, "#dff4ff");
+    papers(g, 176, 121, 5, 3);
+  });
+  fig(f, "ca-frame", 240, 10, 0, 130, (g) => g.r(11, 1, 218, 5, "#5c4a54").r(11, 1, 218, 1, "#9a8088").r(10, 6, 220, 1, INK));
+  fig(f, "ca-call", 64, 72, 162, 40 + (F(t * 2) & 1), (g) => {
+    g.r(2, 2, 58, 56, "#ffffff").r(1, 3, 60, 54, "#ffffff").poly([[4, 56], [16, 56], [2, 66]], "#ffffff");
+    g.r(5, 6, 52, 48, "#7a5ab0").r(5, 6, 52, 10, "#9a7ad0");
+    g.b(clientHead("idle"), 8, 9);
+    g.r(5, 54, 52, 3, "#ffffff");
+    g.o(INK);
+    g.e(57, 5, 5, 5, INK).e(57, 5, 4, 4, "#ff3b3b").r(57, 3, 1, 5, "#ffffff");
+  });
+  say(f, "cafe", "진짜 최종!", 160, 101 + (F(t * 2) & 1), "#ffe6f2", "#5a1a4a");
+  for (let i = 0;i < 15; i++) {
+    const s = i * 37 % 11, u = (t * (0.12 + s * 0.012) + i * 0.173) % 1, x = 18 + i * 47 % 204, y = 36 + u * 92;
+    f.c.fillStyle = "#dff0ff";
+    f.c.fillRect(x, R(y), 1, 3);
+    f.c.fillStyle = "#e8b88c";
+    f.c.fillRect(x, R(y) - 7, 1, 6);
+  }
+  for (let i = 0;i < 34; i++) {
+    const u = (t * (1.5 + i % 3 * 0.3) + i * 0.137) % 1, x = (i * 53 + 11) % 240, y = u * 180;
+    if (x > 12 && x < 228 && y > 24 && y < 134)
+      continue;
+    f.c.fillStyle = i % 3 ? "#5c74a8" : "#9fb8e0";
+    f.c.fillRect(R(x - u * 6), R(y), 1, 6);
+  }
+  for (let i = 0;i < 6; i++) {
+    const u = (t * 1.3 + i * 0.31) % 1, x = 18 + i * 61 % 206, y = 148 + i * 13 % 28, r = 1 + F(u * 5);
+    f.c.fillStyle = "#9fb8e0";
+    if (u < 0.7) {
+      f.c.fillRect(x - r, y, 2, 1);
+      f.c.fillRect(x + r, y, 2, 1);
+      f.c.fillRect(x - r + 2, y - 1, r, 1);
+    }
+  }
+}
+function doorstep(f, e) {
+  const t = e.t, n = F(t * 5) & 1, red = F(t * 2.4) & 1;
+  bg(f, e, "door", (g) => {
+    g.r(0, 0, 240, 180, "#7f86ac").r(0, 0, 240, 7, "#5c6288").r(0, 7, 240, 1, INK).r(0, 88, 240, 62, "#59628e").r(0, 86, 240, 2, "#a5accc").r(0, 88, 240, 1, "#454d78");
+    g.r(6, 16, 58, 52, INK).r(7, 17, 56, 50, "#c9cde0").r(7, 17, 56, 1, "#ffffff");
+    grad(g, 10, 20, 50, 44, ["#12173c", "#181f4c", "#222a60", "#303a78"]);
+    g.e(24, 31, 6, 6, "#fff3c4").e(27, 29, 5.4, 5.4, "#181f4c");
+    for (const [x, y] of [[40, 25], [52, 34], [16, 44], [46, 41]])
+      g.p(x, y, "#ffffff");
+    city2(g, 10, 60, 64, 12, ["#171c42", "#1f2652"], ["#ffd878", "#ffe9a8"], 6, 18);
+    g.r(34, 20, 2, 44, "#c9cde0");
+    g.r(0, 150, 240, 30, "#8a8298").r(0, 149, 240, 1, INK).r(0, 150, 240, 2, "#b4acc0");
+    for (let x = -40;x < 280; x += 30)
+      g.l(x + (x - 120) * 0.16, 180, x, 152, "#6c647c");
+    g.r(0, 164, 240, 1, "#6c647c");
+    g.r(112, 18, 84, 133, INK).r(113, 19, 82, 131, "#c9cde0").r(113, 19, 82, 1, "#ffffff").r(117, 23, 74, 127, INK);
+    cel(g, ["#2f7f88", "#1d5a66", "#58b0b0"], (t, c) => t.r(118, 24, 72, 126, c), { d: 2, l: 1, ink: null });
+    for (const [x, y, h] of [[126, 34, 40], [158, 34, 40], [126, 86, 54], [158, 86, 54]])
+      g.r(x, y, 24, h, "#246a74").r(x, y, 24, 1, "#1a4c58").r(x, y, 1, h, "#1a4c58").r(x, y + h - 1, 24, 1, "#4a9aa0").r(x + 23, y, 1, h, "#4a9aa0");
+    g.r(137, 27, 34, 13, INK).r(138, 28, 32, 11, "#fff3da");
+    txt(g, "1204", 143, 28, "#7c3f34");
+    g.e(154, 48, 2.4, 2.4, INK).e(154, 48, 1.2, 1.2, "#ffe9a8");
+    g.r(179, 78, 9, 26, INK).r(180, 79, 7, 24, "#2c2c48").r(181, 81, 5, 9, "#4fd0ff").r(181, 94, 5, 6, "#c9cde0");
+    g.r(190, 24, 1, 126, "#ffd878").r(118, 148, 73, 2, "#ffd878");
+    wash(g, [[118, 150], [191, 150], [206, 168], [104, 168]], "#ffd878", 0.34);
+    g.r(140, 7, 28, 4, INK).r(141, 8, 26, 3, "#fffbe0");
+    wash(g, [[141, 11], [167, 11], [226, 180], [82, 180]], "#fff0b8", 0.13);
+    wash(g, [[146, 11], [162, 11], [196, 180], [112, 180]], "#fff0b8", 0.12);
+    cel(g, ["#c98a50", "#95602f", "#e8b47a"], (t, c) => t.r(203, 126, 32, 28, c), { d: 3, over: (t) => t.r(216, 126, 6, 28, "#e8cf9a").r(206, 143, 8, 6, "#fffaf0").r(207, 145, 5, 1, "#8d98c4") });
+    cel(g, ["#c98a50", "#95602f", "#e8b47a"], (t, c) => t.r(207, 108, 24, 18, c), { d: 2, over: (t) => t.r(217, 108, 4, 18, "#e8cf9a") });
+    g.l(202, 100, 202, 152, INK, 3).l(203, 100, 203, 150, "#e8584c");
+  });
+  f.c.fillStyle = "#ff5a6a";
+  for (let i = 0;i < 7; i++) {
+    const u = (t * 0.7 + i / 7) % 1;
+    f.c.fillRect(R(100 - u * 34 + Math.sin(i * 5 + t * 2) * 5), R(122 - u * 34), 2, 2);
+  }
+  put(f, spr("ne:do-iss" + n, () => bossSprite("issue", "atk", n)), 16, 42 + R(Math.sin(t * 3) * 2));
+  put(f, spr("ne:do-case", () => CASE()), 92, 150);
+  fig(f, "do-body", 64, 48, 122, 108, (g) => torso(g));
+  put(f, spr("ne:do-head", () => light(heroHead("panic", -2), 4, 36, 30, 34, "#ff6a7a", [0.1, 0.2, 0.3])), 132, 64 + (F(t * 6) & 1 && F(t) % 2 ? 1 : 0));
+  fig(f, "do-lap", 60, 34, 124, 107, (g) => {
+    cel(g, ["#8d98c4", "#5c6694", "#c9d4f4"], (t, c) => t.poly([[5, 4], [55, 4], [57, 29], [3, 29]], c), { d: 2 });
+    g.e(30, 16, 3, 3, "#dfe6ff");
+    g.r(8, 3, 45, 1, "#ff9aa4");
+    cel(g, SKIN, (t, c) => t.e(4, 24, 4, 4.6, c).e(56, 24, 4, 4.6, c), { d: 1 });
+  });
+  fig(f, "do-legs", 92, 46, 108, 130, (g) => {
+    g.r(34, 12, 24, 18, PANTS[1]).r(34, 29, 24, 1, INK);
+    for (const k of [-1, 1]) {
+      const x = 46 + k * 17;
+      cel(g, PANTS, (t, c) => t.e(x, 10, 11, 8, c).poly([[x - 11, 9], [x + 11, 9], [x + 8 + k * 2, 36], [x - 8 + k * 2, 36]], c), { d: 3, l: 2, over: (t) => t.l(x - 5, 16, x + 3, 18, PANTS[1]).l(x - 3 + k * 2, 31, x + 4 + k * 2, 30, PANTS[1]) });
+      cel(g, ["#a9623a", "#6f3a2c", "#d08a54"], (t, c) => t.poly([[x - 8 + k * 2, 34], [x + 8 + k * 2, 34], [x + 11 + k * 3, 40], [x + 10 + k * 3, 44], [x - 10 + k * 3, 44], [x - 11 + k * 3, 40]], c), { d: 2 });
+      g.r(x - 4 + k * 2, 36, 8, 1, "#fff3dc");
+    }
+  });
+  if (red) {
+    f.c.fillStyle = "#ff3b3b";
+    f.c.fillRect(132, 110, 45, 1);
+  }
+  for (let i = 0;i < 3; i++) {
+    const k = (F(t * 3) + i) % 3;
+    if (k)
+      fig(f, "do-al" + i, 18, 17, [84, 92, 104][i], [52, 74, 34][i] - k, (g) => {
+        g.poly([[8.5, 1], [16, 14], [1, 14]], i & 1 ? "#ffcf3e" : "#ff5a5a").r(8, 5, 2, 5, i & 1 ? "#3a1430" : "#ffffff").r(8, 11, 2, 2, i & 1 ? "#3a1430" : "#ffffff").o(INK);
+      });
+  }
+}
+function sleep(f, e) {
+  const t = e.t, br = Math.sin(t * 1.5) > 0 ? 1 : 0;
+  bg(f, e, "sleep", (g) => {
+    g.r(0, 0, 240, 180, "#4a4684");
+    for (let x = 0;x < 240; x += 16) {
+      g.r(x, 0, 1, 180, "#3a3670").r(x + 1, 0, 1, 180, "#565294");
+      for (let y = x / 16 % 2 ? 30 : 64;y < 180; y += 70)
+        g.r(x, y, 16, 1, "#3a3670");
+    }
+    g.e(204, 122, 34, 38, "#3a3670").e(203, 120, 33, 37, "#e8a0a8").e(203, 120, 28, 32, "#f6d0c4").e(203, 120, 22, 26, "#e8a0a8");
+    for (const [x, y] of [[190, 104], [204, 107]])
+      cel(g, ["#5cc0b8", "#358a8a", "#a0e8dc"], (t, c) => t.e(x + 4, y + 10, 5.5, 10, c), { d: 1, over: (t) => t.e(x + 4, y + 14, 3.6, 4.4, "#fff3e0") });
+    cel(g, SHIRT, (t, c) => t.poly([[8, 112], [24, 106], [36, 112], [48, 124], [40, 130], [36, 126], [38, 150], [14, 154], [12, 128], [4, 134], [0, 124]], c), { d: 2, over: (t) => t.l(24, 110, 25, 150, "#9fa5cc").l(15, 130, 22, 140, "#c9cde6") });
+    cel(g, TIE, (t, c) => t.poly([[40, 138], [46, 136], [54, 158], [50, 170], [44, 162]], c), { d: 1, over: (t) => {
+      for (let y = 136;y < 170; y++)
+        for (let x = 38;x < 56; x++)
+          if (t.at(x, y) === C(TIE[0]) && (x + y) % 7 < 2)
+            t.p(x, y, "#ffe27a");
+    } });
+    g.b(CASE(), 10, 158);
+    cel(g, ["#a8683c", "#7a4426", "#d99a62"], (t, c) => t.r(14, 14, 40, 42, c), { d: 3, l: 2 });
+    g.r(18, 18, 32, 34, "#b87848");
+    cel(g, ["#34345a", "#1e1e3c", "#6a6ca0"], (t, c) => t.r(21, 24, 13, 24, c), { d: 1, over: (t) => t.r(23, 26, 9, 18, "#12142c") });
+    g.s(["kkk", "k.k", "k.k", "kkk"], 26, 32, { k: "#4a5078" });
+    g.e(43, 28, 5, 5, INK).e(43, 28, 4, 4, "#bfe4f4").e(42, 27, 2, 2, "#ffffff");
+    g.e(43, 43, 4.4, 4.4, INK).e(43, 43, 3.4, 3.4, "#ffcf3e").l(43, 43, 43, 41, INK).l(43, 43, 45, 43, INK);
+    g.r(64, 8, 108, 172, "#2c2858");
+    cel(g, ["#a8683c", "#7a4426", "#d99a62"], (t, c) => t.r(62, 2, 108, 12, c), { d: 2, l: 2 });
+    g.r(62, 14, 108, 166, INK).r(63, 14, 106, 166, "#f4f0fa").r(63, 14, 2, 166, "#ffffff").r(165, 14, 4, 166, "#c9c4e0");
+    cel(g, ["#ffffff", "#cfd0ea", null], (t, c) => t.poly([[74, 18], [84, 16], [116, 18], [148, 16], [158, 18], [160, 40], [158, 62], [148, 64], [116, 62], [84, 64], [74, 62], [72, 40]], c), { d: 3 });
+    g.l(78, 24, 84, 29, "#cfd0ea").l(154, 24, 148, 29, "#cfd0ea").l(78, 57, 86, 52, "#cfd0ea");
+  });
+  fig(f, "sl-pj", 70, 30, 81, 58, (g) => cel(g, ["#8fc4f4", "#5c90cc", "#c4e4ff"], (t, c) => t.poly([[24, 4], [46, 4], [62, 10], [68, 30], [2, 30], [8, 10]], c), { d: 2, over: (t) => {
+    for (let x = 4;x < 68; x += 6)
+      for (let y = 4;y < 30; y++)
+        if (t.at(x, y))
+          t.p(x, y, "#ffffff").p(x + 1, y, "#ffffff");
+    t.poly([[28, 4], [42, 4], [35, 12]], "#ffd0a0").l(27, 4, 35, 14, "#5c90cc").l(43, 4, 35, 14, "#5c90cc");
+  } }));
+  put(f, spr("ne:sl-head", () => heroHead("sleep")), 94, 16);
+  fig(f, "sl-duvet" + br, 124, 108, 54, 76, (g) => {
+    const o = br;
+    cel(g, ["#4f62c4", "#35449a", "#7f92ec"], (t, c) => t.poly([[6, 14], [16, 8], [40, 6 - o], [62, 4 - o], [84, 6 - o], [108, 8], [118, 14], [121 + o, 50], [119, 108], [5, 108], [3 - o, 50]], c), { d: 4, l: 2 });
+    for (let y = 30;y < 108; y += 22)
+      for (let x = 14;x < 114; x += 22) {
+        const X = x + ((y - 30) / 22 & 1 ? 11 : 0);
+        if (X < 112)
+          g.s(["..y..", "yyyyy", ".yyy.", "yy.yy"], X, y - o, { y: "#ffe08a" });
+      }
+    g.l(46, 24, 42, 64, "#3f50ac", 2).l(78, 24, 84, 70, "#3f50ac", 2).l(62, 60, 62, 100, "#3f50ac", 2);
+    cel(g, ["#fffaf0", "#cfd0ea", "#ffffff"], (t, c) => t.poly([[5, 12], [16, 6], [40, 4 - o], [62, 2 - o], [84, 4 - o], [108, 6], [119, 12], [119, 22], [84, 17 - o], [62, 15 - o], [40, 17 - o], [5, 22]], c), { d: 2 });
+    for (const x of [40, 78])
+      cel(g, SKIN, (t, c) => t.e(x + 2, 8 - o, 5, 4, c), { d: 1 });
+  });
+  fig(f, "sl-cat" + br, 46, 34, 118, 128 - br, (g) => {
+    const K = ["#ffa64a", "#d66a28", "#ffd08a"];
+    cel(g, K, (t, c) => t.e(24, 18, 19, 13, c), { d: 2, over: (t) => {
+      for (let i = 0;i < 5; i++)
+        t.l(20 + i * 5, 7 + (i > 2 ? i - 2 : 0), 22 + i * 4, 14, "#d66a28", 2);
+    } });
+    cel(g, ["#fff3dc", "#e8c8a0"], (t, c) => t.poly([[40, 18], [42, 24], [32, 31], [16, 31], [12, 27], [28, 26]], c), { d: 1 });
+    cel(g, K, (t, c) => t.e(13, 20, 9, 8, c).poly([[5, 16], [5, 8], [11, 12]], c).poly([[14, 12], [20, 8], [21, 16]], c), { d: 1 });
+    g.l(8, 20, 10, 21, INK).r(11, 20, 1, 1, INK).l(15, 21, 17, 20, INK).r(14, 20, 1, 1, INK).r(12, 23, 2, 1, "#e8707a");
+  });
+  {
+    const c = f.c;
+    c.save();
+    c.globalAlpha = 0.15;
+    c.fillStyle = "#dfe8ff";
+    for (const [a, w] of [[0, 34], [40, 34]]) {
+      c.beginPath();
+      for (let y = 0;y < 180; y++)
+        c.rect(R(168 + a - y * 0.62), y, w, 1);
+      c.fill();
+    }
+    c.restore();
+  }
+  for (const [x, y, r] of [[146, 34, 2], [154, 30, 3], [164, 28, 4]]) {
+    fig(f, "sl-dot" + r, r * 2 + 4, r * 2 + 4, x - r, y - r, (g) => g.e(r + 1.5, r + 1.5, r, r, "#ffffff").o(INK));
+  }
+  fig(f, "sl-dream", 68, 50, 168, 4 + (F(t * 0.8) & 1), (g) => {
+    for (const [x, y, rx, ry] of [[34, 25, 28, 18], [16, 24, 13, 13], [52, 24, 13, 13], [26, 12, 13, 9], [43, 12, 13, 9], [24, 38, 13, 9], [44, 38, 13, 9]])
+      g.e(x, y, rx, ry, "#ffffff");
+    g.o(INK);
+    const m = (x, y) => Math.hypot((x - 34) / 25, (y - 25) / 16) < 1;
+    for (let y = 8;y < 42; y++)
+      for (let x = 8;x < 60; x++)
+        if (m(x, y))
+          g.p(x, y, y < 27 ? y < 18 ? "#8fdcff" : "#b8ecff" : y < 30 ? "#3fb8d8" : "#2a9cc4");
+    g.e(48, 17, 4, 4, "#ffe27a");
+    for (let y = 26;y < 36; y++)
+      for (let x = 14;x < 48; x++)
+        if (m(x, y) && Math.hypot((x - 30) / 16, (y - 33) / 6) < 1)
+          g.p(x, y, "#ffe0a0");
+    g.l(27, 31, 30, 16, "#8a5230", 2);
+    for (const [dx, dy] of [[-9, 1], [-6, -4], [6, -4], [10, 1], [0, -5]])
+      g.l(31, 16, 31 + dx, 16 + dy, "#2f9a5c", 2);
+    g.r(36, 28, 8, 2, "#ff6a6a").r(36, 30, 1, 3, "#a8683c").r(43, 30, 1, 3, "#a8683c");
+  });
+  for (let i = 0;i < 3; i++) {
+    const u = (t * 0.28 + i / 3) % 1;
+    fig(f, "sl-z" + i, 11, 11, R(82 - u * 22 + Math.sin(u * 8) * 2), R(36 - u * 34), (g) => g.s(i === 1 ? ["kkkk", "..k.", ".k..", "kkkk"] : ["kkkkkk", "....k.", "...k..", "..k...", ".k....", "kkkkkk"], 2, 2, { k: "#ffffff" }).o("#4a56a8"));
+  }
+}
+const SCENES = { "sad-1": office, "sad-2": dinner, "sad-3": cafe, "sad-4": doorstep, true: sleep };
 export function drawEnding(c, e, kind) {
   const f = open(e);
-  (SCENES[kind] || office)(f, e);
+  SCENES[kind](f, e);
   flush(c, e, f);
 }
+

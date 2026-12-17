@@ -1,5 +1,15 @@
 import { drawEnding } from "@/lib/game/art/endings";
-import { art } from "@/lib/game/art/pixel-art";
+import {
+  WEAPON,
+  drawBoss as drawBossSprite,
+  drawBossBar,
+  drawImpact,
+  drawShot as drawBossShot,
+  drawThrown,
+  drawWeapon,
+} from "@/lib/game/art/bosses";
+import { art, label, on, put } from "@/lib/game/art/pixel-art";
+import { BOSS_HP, DEFEAT, HIGH_ITEM, LOW_ITEM, THROW, type BossFight } from "@/lib/game/boss";
 import {
   ACTS,
   GROUND,
@@ -120,7 +130,8 @@ export class Renderer {
     const y = g.prevY + (g.y - g.prevY) * alpha;
     const px = g.playerX;
     const clock = opts.time ?? g.t;
-    const e = this.env({ t: clock, act: g.act, scroll: dist, playerX: px });
+    const scroll = g.prevScroll + (g.scroll - g.prevScroll) * alpha;
+    const e = this.env({ t: clock, act: g.act, scroll, playerX: px });
     const a = art as Record<string, (...args: unknown[]) => void>;
     const call = (fn: string, ...args: unknown[]) => {
       c.save();
@@ -153,12 +164,14 @@ export class Renderer {
     }
     this.drawPickups(g, call, sx);
 
+    if (g.battle) this.drawBattleBack(g, e, c);
     if (g.riding) {
       call("drawRide", { kind: g.effect!.kind, x: this.viewW * 0.46, y: GROUND });
     } else {
       this.drawPlayer(g, e, call, y, alpha, opts.idle);
     }
-    this.drawBoss(g, call);
+    if (g.battle) this.drawBattleFront(g, e, c, px);
+    this.drawBonus(g, e, c, px);
 
     // 장면은 마지막 drawHud 호출에서 한꺼번에 화면으로 옮겨지므로, 시작 화면에서도 호출은 하고 HUD만 숨긴다.
     call("drawHud", {
@@ -169,6 +182,7 @@ export class Renderer {
       maxHp: MAX_HP,
       progress: g.progress,
       label: ACTS[g.act].label,
+      boss: !!g.battle,
     });
   }
 
@@ -250,38 +264,110 @@ export class Renderer {
     e.groundY = GROUND;
   }
 
-  private drawBoss(g: Engine, call: (fn: string, ...args: unknown[]) => void) {
-    const at = g.attack;
-    if (!at) return;
-    const kind = at.shots.length ? at.shots[at.shots.length - 1].kind : at.plan.shots[0].kind;
-    const phaseKind = this.bossKind(g);
-    // 들어올 때와 물러날 때 화면 밖에서 미끄러진다
-    const slideIn = Math.min(1, at.t / 0.5);
-    const slideOut = Math.min(1, Math.max(0, (at.plan.duration - at.t) / 0.5));
-    const k = Math.min(slideIn, slideOut);
-    const x = this.viewW - 62 + (1 - k) * 120;
-    call("drawBoss", { kind: phaseKind ?? kind, x, y: 118 });
-    for (const s of at.shots) {
+  /** 보스의 위치(도트 격자 좌표). 등장할 때 미끄러져 들어오고 쓰러질 때 돌며 떨어진다. */
+  private bossPos(b: BossFight) {
+    let x = (this.viewW - 80) / 2;
+    let y = 63;
+    let spin = 0;
+    if (b.stage === "intro") x += Math.pow(1 - Math.min(1, b.stageTime / 0.7), 2) * 90;
+    if (b.stage === "defeat") {
+      const u = b.stageTime / DEFEAT;
+      y += -40 * u + 190 * u * u;
+      x += 26 * u;
+      spin = u * 1.5;
+    }
+    return { x, y, spin };
+  }
+
+  /** 주인공 뒤에 그리는 것: 보스, 보스전 아이템, 보스의 공격. 도트 격자 좌표는 논리 좌표의 절반이다. */
+  private drawBattleBack(g: Engine, e: ArtEnv, c: Ctx) {
+    const b = g.battle!;
+    const D = this.dots(c, e);
+    const a = art as Record<string, (...args: unknown[]) => void>;
+    const pos = this.bossPos(b);
+    const clock = g.t;
+    D((q) => drawBossSprite(q, { kind: b.def.kind, mood: b.mood, t: clock, x: pos.x, y: pos.y, spin: pos.spin }));
+    if (b.item) {
+      const item = b.item;
+      D((q) =>
+        drawWeapon(q, {
+          kind: WEAPON[b.def.kind],
+          x: g.bossX(item) / 2,
+          y: (GROUND - (item.high ? HIGH_ITEM : LOW_ITEM)) / 2,
+          t: clock,
+        })
+      );
+    }
+    for (const s of b.shots) {
       if (s.hit) continue;
-      const sxPos = g.shotScreenX(s, at.t);
-      if (sxPos < -60) continue;
-      const age = at.t - s.born;
-      const target = s.height === "high" ? 108 : 28;
-      const start = 120;
-      const u = Math.min(1, age * 1.1);
-      const ease = u * u * (3 - 2 * u);
-      const height = start + (target - start) * ease;
-      call("drawShot", { kind: s.kind, x: sxPos, y: GROUND - height, age, n: s.index });
+      const x = g.bossX(s);
+      if (x < -40) continue;
+      const age = b.fight - s.born;
+      const u = Math.min(1, age * 1.2);
+      const h = 150 + ((s.high ? 108 : 30) - 150) * (u * u * (3 - 2 * u));
+      if (b.def.shot === "call" || b.def.shot === "talk") {
+        a.drawShot(c, e, { kind: b.def.shot, x, y: GROUND - h, age, n: s.n });
+      } else {
+        D((q) => drawBossShot(q, { kind: b.def.shot, x: x / 2, y: (GROUND - h) / 2, age }));
+      }
     }
   }
 
-  /** 지금 상사가 어떤 공격을 하고 있는지(전화/카톡) */
-  private bossKind(g: Engine) {
-    const at = g.attack;
-    if (!at) return null;
-    // 아직 나가지 않은 다음 탄을 기준으로 한다. 없으면 마지막 탄.
-    const next = at.plan.shots.find((s) => s.offset >= at.t - 0.2);
-    return (next ?? at.plan.shots[at.plan.shots.length - 1]).kind;
+  /** 주인공 앞에 그리는 것: 날아가는 아이템, 맞는 순간, 보스 이름과 체력 */
+  private drawBattleFront(g: Engine, e: ArtEnv, c: Ctx, px: number) {
+    const b = g.battle!;
+    const D = this.dots(c, e);
+    const clock = g.t;
+    const pos = this.bossPos(b);
+    const th = b.thrown;
+    if (th) {
+      const u = Math.min(1, (b.fight - th.at) / THROW);
+      const x0 = px / 2;
+      const y0 = (GROUND - th.y) / 2;
+      const x = x0 + (pos.x - x0) * u;
+      const y = y0 + (pos.y - y0) * u - Math.sin(u * 3.14) * 22;
+      D((q) => drawThrown(q, { kind: WEAPON[b.def.kind], x, y, vx: 1, vy: -0.4 + u * 0.8, t: clock }));
+    }
+    if (b.time - b.impactAt < 0.4 && b.impactAt > 0) {
+      D((q) => drawImpact(q, { x: pos.x - 4, y: pos.y - 6, age: b.time - b.impactAt }));
+    }
+    if (b.stage === "defeat") {
+      for (let i = 0; i < 4; i++) {
+        const age = b.stageTime - 0.2 - i * 0.22;
+        if (age > 0 && age < 0.4) {
+          D((q) => drawImpact(q, { x: pos.x + [-16, 14, -4, 18][i], y: pos.y + [8, -12, -20, 10][i], age }));
+        }
+      }
+    }
+    D((q) =>
+      drawBossBar(q, {
+        kind: b.def.kind,
+        hp: b.bossHp,
+        max: BOSS_HP,
+        flash: b.bossHurt > 0.45 && Math.floor(clock * 16) % 2 === 1,
+      })
+    );
+  }
+
+  /** 보스를 쓰러뜨려 받은 보너스. 다음 막을 달리는 동안에도 잠깐 남는다. */
+  private drawBonus(g: Engine, e: ArtEnv, c: Ctx, px: number) {
+    const p = g.popup;
+    if (!p || g.t - p.at > 2.8) return;
+    const D = this.dots(c, e);
+    p.items.forEach(([name, value], i) => {
+      const u = g.t - p.at - 0.35 - i * 0.25;
+      if (u > 0 && u < 2) {
+        D((q) => {
+          const cv = label(`${name} +${value}`, i ? "#8fe8ff" : "#ffe27a", "#1b1730");
+          put(q, cv, px / 2 + 14, GROUND / 2 - 46 - i * 14 - Math.min(6, u * 18));
+        });
+      }
+    });
+  }
+
+  /** 도트 격자 한 장에 그리는 함수를 부른다. 같은 프레임 안에서는 같은 격자를 공유한다. */
+  private dots(c: Ctx, e: ArtEnv) {
+    return (fn: (f: any) => void) => on(c, e, fn); // eslint-disable-line @typescript-eslint/no-explicit-any
   }
 }
 

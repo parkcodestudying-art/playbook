@@ -50,3 +50,11 @@ test("브라우저가 저장을 막아도 오류 없이 이번 방문의 최고 
   expect(getBestScore()).toBe(777);
   expect(recordScore(500).isRecord).toBe(false);
 });
+
+test("예전 방식으로 저장된 최고 점수는 보여 주지도 비교하지도 않는다", () => {
+  window.localStorage.setItem("commute-runner:best-score", "12100");
+  expect(getBestScore()).toBe(0);
+  expect(recordScore(3000)).toEqual({ best: 3000, previous: 0, isRecord: true });
+  expect(window.localStorage.getItem("commute-runner:best-score")).toBe("12100");
+  expect(window.localStorage.getItem(BEST_SCORE_KEY)).toBe("3000");
+});

@@ -256,7 +256,6 @@ const badge = (ring, lit, dark, rows, pal) => { const g = new G(21, 21); g.e(10.
 const ITEM = {
   tonic: () => badge('#3fc46a', '#8bea8e', '#1f8a58', ['..yyy..', '..YYY..', '...n...', '..nNb..', '.nNbbb.', '.nNbbb.', '.wwrww.', '.wrrrw.', '.wwrww.', '.nNbbb.', '.bbbbb.'].map(r => r), { y: '#ffe27a', Y: '#d99a2e', n: '#a8531f', N: '#e89a4a', b: '#7c3416', w: '#fff6e6', r: '#e0303c' }),
   bus: () => badge('#3d8ff0', '#86c6ff', '#1f5cc0', ['.yyyyyyyyy.', 'yyggggggyyy', 'ykDDDkDDDky', 'ykDddkDddky', 'ykdddkdddky', 'yyyyyyyyyyy', 'yTTyyyyyTTy', 'YYYkkkkkYYY', '.kk.....kk.'], { y: '#ffd23e', Y: '#e08a1a', g: '#fff6e6', k: '#2a2a4c', D: '#d9f4ff', d: '#7fc0e8', T: '#ffffff' }),
-  subway: () => badge('#b14fe0', '#e09aff', '#7a2ab0', ['..ggggggg..', '.gwwwwwwwg.', '.gkkkkkkkg.', '.gkDDkDDkg.', '.gkDdkDdkg.', '.gkddkddkg.', '.gwwwwwwwg.', '.gTTwwwTTg.', '.ggggggggg.', '..k.....k..', '.k.......k.'], { g: '#ffb627', w: '#f2f4fb', k: '#2a2a4c', D: '#d9f4ff', d: '#7fc0e8', T: '#ff6a5a' }),
 };
 const spark = (f, x, y, k) => { if (k > 2) return; const a = k === 1 ? 2 : 1; f.c.fillStyle = '#ffffff'; f.c.fillRect(x - a, y, a * 2 + 1, 1); f.c.fillRect(x, y - a, 1, a * 2 + 1); };
 function item(f, i, t) {
@@ -563,16 +562,6 @@ const busBody = () => {
   for (let y = 49; y < 58; y++) for (let x = 0; x < 112; x++) g.p(x, y, 0);
   return g.o(INK);
 };
-const trainCar = nose => {
-  const g = new G(112, 54), S = '#dfe3f0', s = '#a8aec8', Y = '#e8ac36', y = '#b87a22', D = '#263056';
-  g.poly(nose ? [[2, 8], [90, 8], [98, 12], [106, 30], [107, 42], [2, 42]] : [[2, 8], [109, 8], [109, 42], [2, 42]], S).r(3, 8, nose ? 88 : 106, 2, '#ffffff').r(2, 32, 105, 4, Y).r(2, 35, 105, 1, y).r(2, 38, 105, 4, s);
-  for (let x = 3; x < 106; x += 3) g.p(x, 37, s);
-  const pane = (x, w) => g.r(x - 1, 13, w + 2, 18, D).r(x, 14, w, 16, '#6db4d4').r(x, 14, w, 3, '#9fdcec').l(x + 2, 28, x + w - 5, 15, '#b9ebf4');
-  const door = x => g.r(x - 1, 12, 16, 29, '#8d94b2').r(x, 13, 14, 28, '#c5cade').r(x + 7, 13, 1, 28, '#6a7194').r(x + 2, 16, 4, 11, '#6db4d4').r(x + 9, 16, 4, 11, '#6db4d4').r(x + 2, 16, 4, 2, '#b9ebf4').r(x + 9, 16, 4, 2, '#b9ebf4').r(x, 32, 7, 4, Y).r(x + 8, 32, 6, 4, Y);
-  if (nose) { pane(5, 16); door(25); pane(44, 20); g.r(68, 13, 21, 13, '#1d1a33'); txt(g, '급행', 69, 14, '#ff6a52'); rider(g, 8, 14, '#e0a07c', '#5a4058'); g.poly([[92, 12], [96, 12], [104, 30], [92, 30]], D).poly([[93, 14], [95, 14], [102, 29], [93, 29]], '#8fd0e4').l(95, 27, 96, 19, '#d7f5fa').r(102, 34, 5, 3, '#fff8d0').r(98, 38, 9, 3, '#ff6a52'); }
-  else { pane(6, 18); door(28); pane(48, 18); door(70); pane(90, 14); rider(g, 10, 14, '#c98a6c', '#3d3a5c'); rider(g, 52, 14, '#e0a07c', '#5a4058'); }
-  g.r(4, 42, nose ? 98 : 104, 4, '#4a4e70').r(10, 46, 26, 3, '#363a58').r(72, 46, 26, 3, '#363a58'); return g.o(INK);
-};
 const puff = n => spr('puff' + n, () => new G(14, 12).e(7, 6, 2 + n, 1.6 + n * 0.8, '#fff6e6').e(7.6, 6.8, 1 + n * 0.8, 0.8 + n * 0.6, '#d9d0e0'));
 
 function ride(f, e, r) {
@@ -584,47 +573,10 @@ function ride(f, e, r) {
     for (let i = 0; i < 5; i++) { const k = (t * 2.4 + i / 5) % 1; put(f, puff(Math.min(3, F(k * 4))), bx - 4 - k * 34, y - 9 - k * 9 - (i & 1) * 3); }
     put(f, spr('rd:bus', busBody), bx, by); put(f, spr('rd:me', passenger), bx + 43, by + 18); put(f, spr('rd:sill', () => new G(22, 4).r(0, 0, 22, 2, '#ffcf3e').r(0, 2, 22, 1, '#e0962a')), bx + 41, by + 35);
     for (const w of [22, 88]) put(f, wheel(F(t * 30) & 3, 7), bx + w - 9, y - 17);
-  } else {
-    const rail = spr('rd:rail', () => { const g = new G(96, 16); g.r(0, 4, 96, 12, '#6b5a72').rd(0, 4, 96, 12, '#8a7484', 0.4).rd(0, 9, 96, 7, '#4d4058', 0.4); for (let i = 0; i < 96; i += 12) g.r(i, 4, 7, 4, '#8f6248').r(i, 7, 7, 1, '#5c3d3a'); return g.r(0, 1, 96, 2, '#e3e7f5').r(0, 3, 96, 1, '#4a4a6c'); }), o = F(e.scroll / 2) % 96;
-    for (let a = -o; a < f.w; a += 96) put(f, rail, a, y - 3);
-    const b = F(t * 7) % 3 === 0 ? 1 : 0, bx = x - 54, by = y - 52 + b;
-    put(f, spr('rd:t2', () => trainCar(false)), bx - 112, by + 1 - b); put(f, spr('rd:joint', () => new G(6, 30).r(0, 0, 6, 30, '#34304c').r(1, 0, 1, 30, '#5c5880').r(4, 0, 1, 30, '#5c5880')), bx - 3, by + 11);
-    put(f, spr('rd:t1', () => trainCar(true)), bx, by); put(f, spr('rd:me', passenger), bx + 45, by + 12); put(f, spr('rd:sill2', () => new G(22, 2).r(0, 0, 22, 1, '#263056').r(0, 1, 22, 1, '#dfe3f0')), bx + 43, by + 30);
-    for (const w of [-96, -80, -34, -18, 13, 29, 76, 92]) if (bx + w > -12) put(f, wheel(F(t * 30) & 3, 4), bx + w - 5, y - 10);
-    for (let i = 0; i < 8; i++) { const k = (t * 3 + i * 0.37) % 1; c.fillStyle = k < 0.5 ? '#fff6b0' : '#ff9a3c'; c.fillRect(F(bx + (i & 1 ? 10 : 74) - k * 22), F(y - 3 - Math.sin(k * 3) * (4 + i % 4 * 2)), k < 0.4 ? 2 : 1, 1); } // 불꽃
-    for (let i = 0; i < 2; i++) { const g = F(t * 12 + i) & 1; c.fillStyle = '#fff3b0'; c.fillRect(bx + 107, by + 34 + i, g ? 10 : 6, 1); }
   }
 }
 
-/* ───────── 7. 상사와 공격 ───────── */
-const bossArt = (kind, n) => {
-  const g = new G(62, 62), P = { s: '#ff9d78', l: '#ffc6a0', d: '#d9694f', n: '#f2735a', h: '#3b2a3e', u: '#8a5f3e', U: '#63402f', w: '#fff6e6', t: '#58b04a', y: '#ffe27a' };
-  const layer = fn => { const t = new G(62, 62); fn(t); t.o(INK); g.b(t, 0, 0); };
-  layer(t => { for (const [x, y, rx, ry] of [[12, 52, 9, 6], [24, 54, 11, 7], [38, 54, 11, 7], [50, 52, 9, 6], [31, 50, 14, 6]]) t.e(x, y, rx, ry, '#4a3f78'); for (const [x, y, rx, ry] of [[12, 50, 7, 4], [24, 51, 9, 4], [38, 51, 9, 4], [50, 50, 7, 4]]) t.e(x, y, rx, ry, '#6e60a8'); for (const [x, y] of [[10, 48], [22, 49], [36, 49], [49, 48]]) t.e(x, y, 4, 1.6, '#978ad0'); });
-  layer(t => t.poly([[9, 50], [11, 41], [20, 36], [42, 36], [51, 41], [53, 50]], P.u).poly([[9, 50], [11, 41], [16, 38], [16, 50]], P.U).poly([[24, 36], [38, 36], [32, 49], [29, 49]], P.w).poly([[22, 36], [26, 36], [30, 49], [26, 49]], P.U).poly([[37, 36], [41, 36], [36, 49], [32, 49]], P.U).poly([[28, 37], [33, 37], [32, 40], [34, 49], [28, 49], [29, 40]], P.t).p(30, 42, P.y).p(32, 44, P.y).p(30, 46, P.y).p(31, 39, P.y));
-  layer(t => { // 머리: 벗어진 정수리와 넘겨 빗은 세 가닥
-    t.e(31, 20, 14.5, 14.5, P.s).e(30, 28, 15.5, 9.5, P.s).e(46, 23, 3.4, 4.4, P.s).e(46.4, 23.4, 1.6, 2.4, P.d); for (let y = 0; y < 40; y++) for (let x = 14; x < 48; x++) if (t.at(x, y) === C(P.s)) { if (y > 33 + (x & 1) || (x > 41 && y > 16 && y < 34 && (x > 42 || (x + y) & 1))) t.p(x, y, P.d); else if (y < 11 && x > 20 && x < 31 && (y < 9 || (x + y) & 1)) t.p(x, y, P.l); }
-    t.r(42, 12, 4, 8, P.h).r(41, 15, 2, 6, P.h).r(44, 10, 2, 3, P.h).r(17, 13, 2, 5, P.h); t.r(22, 8, 4, 1, '#fff3e2').r(21, 9, 2, 2, '#fff3e2');
-  });
-  for (const [a, b, q] of [[43, 11, 16], [43, 9, 19], [42, 7, 23]]) { let px = a, py = b; for (let x = a; x >= q; x--) { const u = (a - x) / (a - q), y = R(b - Math.sin(u * 2.5) * 5 + u * 2); g.l(px, py, x, y, P.h); px = x; py = y; } }
-  // 눈썹, 안경, 코, 수염
-  g.l(17, 14, 24, 18, P.h, 2).l(37, 14, 30, 18, P.h, 2);
-  for (const x of [21, 33]) g.e(x, 22, 5.4, 4.8, INK).e(x, 22, 4.2, 3.6, '#e4f6ff').r(x - 3, 19, 2, 1, '#ffffff').r(x - 2, 22, 2, 2, INK); g.r(26, 21, 2, 1, INK).r(38, 21, 6, 1, INK).l(18, 24, 21, 20, '#a9dcf0').l(31, 24, 34, 20, '#a9dcf0');
-  g.e(25.5, 26.5, 4, 3.4, '#b84a40').e(25.3, 26, 3.4, 2.8, P.n).r(23, 24, 2, 1, '#ffc6a0').r(19, 29, 13, 2, P.h).r(18, 30, 2, 1, P.h).r(31, 30, 2, 1, P.h);
-  if (kind === 'call') { if (n) g.e(26, 34, 6, 3.6, '#5c1424').r(21, 32, 10, 1, P.w).r(23, 36, 6, 1, '#ff7a6a'); else g.e(26, 33, 4, 2, '#5c1424').r(23, 32, 6, 1, P.w); }
-  else g.r(20, 33, 12, 1, '#5c1424').r(32, 32, 2, 1, '#5c1424').r(24, 34, 7, 1, '#5c1424').r(25, 33, 2, 1, P.y);
-  g.s(['r.r', '.r.', 'r.r'].map(s => s), 38, 10, { r: '#e02f3a' }).s(['rr.rr', 'r...r', '.....', 'r...r', 'rr.rr'], 36, 8, { r: '#e02f3a' }); g.r(37, 9, 3, 3, 0 || P.s); // 핏대
-  if (kind === 'call') layer(t => { t.r(47, 14, 5, 20, '#e8323c').r(44, 13, 5, 6, '#e8323c').r(44, 29, 5, 6, '#e8323c').r(47, 14, 1, 20, '#ff8a7a').r(51, 15, 1, 18, '#a81c34').r(46, 21, 8, 3, P.s).r(46, 24, 8, 3, P.l).r(46, 27, 8, 2, P.s).r(47, 33, 9, 12, P.u).r(54, 34, 2, 11, P.U).r(47, 31, 8, 3, P.w); });
-  else layer(t => { t.r(4, 29, 12, 18, '#2c2a44').r(5, 31, 10, 13, '#ffe03a').r(6, 33, 7, 2, '#4a3410').r(6, 37, 5, 2, '#4a3410').r(6, 41, 6, 1, '#4a3410').r(5, 31, 10, 1, '#fff6a8').r(9, 45, 2, 1, '#8d93b4').r(12, 40, 6, 3, P.s).r(12, 43, 6, 3, P.l).r(12, 46, 6, 2, P.s).r(2, 41, 3, 4, P.s).r(16, 40, 7, 9, P.u).r(16, 40, 2, 9, P.w); });
-  return g;
-};
-function boss(f, e, b) {
-  const x = R(b.x / 2), y = R(b.y / 2 + Math.sin(e.t * 3) * 2), n = F(e.t * 7) & 1, c = f.c, shake = b.kind === 'call' && n ? 1 : 0;
-  put(f, spr('bs:' + b.kind + (b.kind === 'call' ? n : 0), () => bossArt(b.kind, n)), x - 31 + shake, y - 33);
-  if (b.kind === 'call') { const k = F(e.t * 10) % 4; for (let i = 0; i <= k && i < 3; i++) put(f, spr('bs:w' + i, () => { const r = 6 + i * 5, g = new G(8, r * 2 + 3); for (let a = -0.8; a <= 0.8; a += 0.04) g.p(6 - (Math.cos(a) - 0.66) * r * 0.9, r + 1 + Math.sin(a) * r, '#ffe27a').p(5 - (Math.cos(a) - 0.66) * r * 0.9, r + 1 + Math.sin(a) * r, '#ff8a3c'); return g; }), x - 25 - i * 5, y - 7 - i * 5); }
-  else { const k = F(e.t * 4) % 4; put(f, spr('bs:dot' + k, () => { const g = new G(22, 15); g.r(2, 1, 18, 9, '#ffe03a').r(1, 2, 20, 7, '#ffe03a').r(14, 10, 4, 1, '#ffe03a').r(16, 11, 2, 1, '#ffe03a'); for (let i = 0; i < 3; i++) g.r(5 + i * 5, i === k ? 4 : 5, 2, 2, '#4a3410'); return g.o(INK); }), x - 40, y - 30); }
-  put(f, spr('bs:name', () => { const g = new G(34, 15); g.r(1, 1, 32, 13, '#e02f3a').r(1, 1, 32, 1, '#ff8a7a').r(1, 13, 32, 1, '#a81c34'); txt(g, '부장님', 3, 2, '#ffffff'); return g.o(INK); }), x - 17, y + 17); void c;
-}
+/* ───────── 7. 말풍선과 전화 공격(팀장과 부장의 공격 그림) ───────── */
 const burst = (n, w, h, a, b) => { const g = new G(w + 4, h + 4), cx = w / 2 + 2, cy = h / 2 + 2, pts = k => { const o = []; for (let i = 0; i < 24; i++) { const q = i / 24 * 6.283 + n * 0.13, r = i & 1 ? 0.7 : 1; o.push([cx + Math.cos(q) * w / 2 * r * k, cy + Math.sin(q) * h / 2 * r * k]); } return o; }; return g.poly(pts(1), a).poly(pts(0.76), b).o(INK); };
 const TALK = [['지금', '어디?'], ['잠깐', '만!!'], ['이것', '만 좀']];
 function shot(f, e, s) {
@@ -644,7 +596,7 @@ const digit = (ch, c1, c2) => spr('dg' + ch + c1, () => { const q = ASC[ch], g =
 const digits = (f, s, x, y, c1, c2) => { for (const ch of s) { const cv = digit(ch, c1, c2); put(f, cv, x, y); x += cv.width - 1; } return x; };
 const dw = s => [...s].reduce((a, ch) => a + ASC[ch][0].length + 1, 1);
 function hud(f, e, h) {
-  const wide = f.w >= 210, c = f.c;
+  const wide = f.w >= 280, c = f.c;
   for (let i = 0; i < h.maxHp; i++) put(f, heart(i < h.hp), 4 + i * 10, 4 + (h.hp === 1 && i === 0 && F(e.t * 5) & 1 ? -1 : 0));
   put(f, spr('hc', () => new G(9, 9).e(4.5, 4.5, 3.5, 3.5, '#ffc42e').r(3, 2, 1, 3, '#fff3b0').r(4, 3, 1, 3, '#c26a10').o('#5a2410')), 37, 3); digits(f, 'x' + h.coins, 46, 3, '#fff3b0', '#ffc42e');
   const s = String(h.score).padStart(6, '0'); digits(f, s, f.w - 4 - dw(s), 3, '#ffffff', '#c9d4ff');
@@ -654,7 +606,7 @@ function hud(f, e, h) {
     c.fillStyle = INK; c.fillRect(x0, y, w, 6); c.fillRect(x0 - 1, y + 1, w + 2, 4); c.fillStyle = '#4a4668'; c.fillRect(x0 + 1, y + 1, w - 2, 4); c.fillStyle = '#ff9a3c'; c.fillRect(x0 + 1, y + 1, k, 4); c.fillStyle = '#ffd75a'; c.fillRect(x0 + 1, y + 1, k, 2); c.fillStyle = '#6a6690'; for (let i = 1; i < 4; i++) if (w * i / 4 > k) c.fillRect(x0 + F(w * i / 4), y + 2, 1, 2);
     put(f, spr('hd:off', () => boxed(['.wwwww.', '.wgwgw.', '.wwwww.', '.wgwgw.', '.wwwww.', '.wgwgw.', 'wwwkwww'], { w: '#c9d4ff', g: '#5a78b8', k: '#34304c' })), x0 - 11, y - 3); put(f, spr('hd:home', () => boxed(['....r....', '...rrr...', '..rrrrr..', '.rrrrrrr.', 'rrwwwwwrr', '..wywdw..', '..wywdw..', '..wwwdw..'], { r: '#ff6a52', w: '#fff3da', y: '#ffc42e', d: '#8f5a3c' })), x0 + w, y - 4);
     put(f, spr('hd:me', () => boxed(['..hhhh..', '.hHhhhh.', 'hHhhhhhh', 'hhhhshsh', 'hhsskssk', '.hsskssk', '..sssss.'], ME)), x0 + 1 + k - 5, y - 2 - (F(e.t * 8) & 1));
-    if (wide) { const cv = label(h.label, '#ffffff', INK); put(f, cv, F(f.w / 2) - (cv.width >> 1), y + 9); }
+    if (wide && !h.boss) { const cv = label(h.label, '#ffffff', INK); put(f, cv, F(f.w / 2) - (cv.width >> 1), y + 9); }
   } else { const cv = label(h.label, '#ffe9a8', INK), x = wide ? F(f.w / 2) - ((cv.width + 12) >> 1) : 4; put(f, spr('hd:moon', () => boxed(['..yyy..', '.yyy...', 'yyy....', 'yyy....', 'yyyy..y', '.yyyyy.', '..yyy..'], { y: '#ffe27a' })), x, y - 2); put(f, cv, x + 11, y - 3); }
 }
 
@@ -718,10 +670,9 @@ export const art = {
   drawObstacle(c, e, o) { on(c, e, f => obstacle(f, o, e.t)); },
   drawItem(c, e, i) { on(c, e, f => item(f, i, e.t)); },
   drawRide(c, e, r) { on(c, e, f => ride(f, e, r)); },
-  drawBoss(c, e, b) { on(c, e, f => boss(f, e, b)); },
   drawShot(c, e, s) { on(c, e, f => shot(f, e, s)); },
   drawHud(c, e, h) { const f = fr && fr.e === e ? fr : open(e); if (!h.hidden) hud(f, e, h); flush(c, e, f); },
 };
 
 // 엔딩 그림(endings.ts)이 같은 도구로 그리도록 내보낸다.
-export { G, C, F, R, th, clamp, rnd, spr, put, tile, open, flush, boxed, head, bigHead, txt, tw, label, stars, speck, hedge, bossArt, soul, L_, OBS, shot, ME, FAR, INK, CASE, stripes, win, villa, cloud, boss };
+export { G, C, F, R, th, clamp, rnd, spr, put, tile, open, flush, boxed, head, bigHead, txt, tw, label, stars, speck, hedge, soul, L_, OBS, shot, ME, FAR, INK, CASE, stripes, win, villa, cloud, on };

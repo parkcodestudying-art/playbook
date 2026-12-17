@@ -2,7 +2,11 @@
  * 이 기기의 브라우저에 남기는 최고 점수.
  * 저장소가 막혀 있어도(사생활 보호 모드 등) 예외 없이 동작하고, 그 방문 동안은 메모리에 기억한다.
  */
-export const BEST_SCORE_KEY = "commute-runner:best-score";
+/**
+ * 점수 계산이 보스 보너스로 달라졌으므로 키를 새로 정했다. 예전 키(commute-runner:best-score)에 남은 값은
+ * 읽지도 비교하지도 않는다.
+ */
+export const BEST_SCORE_KEY = "commute-runner:best-score:v2";
 
 let memoryBest = 0;
 const listeners = new Set<() => void>();
