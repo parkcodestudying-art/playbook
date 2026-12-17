@@ -1,8 +1,13 @@
 import {
+  BOSSES,
+  BossFight,
+  HIGH_ITEM_HINT,
+  type BossEvent,
+} from "@/lib/game/boss";
+import {
   ACTS,
   ARRIVAL_BONUS,
   ARRIVAL_HOLD,
-  BOSS_WARNING,
   COIN_VALUE,
   DEATH_HOLD,
   DISTANCE_PER_POINT,
@@ -16,24 +21,19 @@ import {
   PIT_TOLERANCE,
   PLAYER_H,
   RIDE,
-  SHOT_FLIGHT,
   START_CLEAR_SECONDS,
   STEP,
   TONIC,
   TOTAL_DISTANCE,
   VIEW_MIN_W,
-  actAt,
+  actEnd,
+  actLength,
   actSpeed,
+  actStart,
   playerScreenX,
   type ItemKind,
 } from "@/lib/game/config";
-import {
-  buildLevel,
-  type AttackPlan,
-  type Hazard,
-  type Level,
-  type ShotPlan,
-} from "@/lib/game/level";
+import { buildLevel, type Hazard, type Level } from "@/lib/game/level";
 
 export type Phase = "running" | "dying" | "arrived" | "ended";
 export type DamageCause = "gap" | "obstacle" | "shot";
@@ -56,7 +56,7 @@ export type GameEvent =
   | { type: "heal"; hp: number }
   | { type: "damage"; hp: number; cause: DamageCause }
   | { type: "item"; kind: ItemKind }
-  | { type: "hint"; text: string }
+  | { type: "boss"; event: "intro" | "catch" | "miss" | "impact" | "defeat" }
   | { type: "ended"; result: RunResult };
 
 export interface Effect {
@@ -64,25 +64,12 @@ export interface Effect {
   left: number;
 }
 
-export interface Shot extends ShotPlan {
-  /** 공격이 시작된 뒤 이 탄이 나간 시각 */
-  born: number;
-  index: number;
-  hit: boolean;
-}
-
-export interface ActiveAttack {
-  plan: AttackPlan;
-  /** 공격이 시작된 뒤 지난 시간 */
-  t: number;
-  shots: Shot[];
-  hints: number;
-}
-
 /** 걸린 시간 동안 보이는 안내 */
 const HINT_START = "눌러서 점프, 한 번 더 누르면 더블 점프";
 const HINT_SECONDS = 2.8;
 const BANNER_SECONDS = 2;
+/** 보스의 피하는 법 안내가 공격이 시작된 뒤에도 남아 있는 시간 */
+const BOSS_HINT_SECONDS = 1.6;
 
 /** 장애물과 겹친다고 보는 폭(주인공 반폭)과 높이의 여유 */
 const PLAYER_HALF = 6;
@@ -120,7 +107,16 @@ export class Engine {
   /** 구멍에 빠지는 중이면 그 구멍 */
   falling: Hazard | null = null;
   bouncing = false;
-  attack: ActiveAttack | null = null;
+  /** 막 끝에서 나온 보스와 싸우는 중이면 그 싸움 */
+  battle: BossFight | null = null;
+  /** 지금까지 받은 보스 보너스 */
+  bonus = 0;
+  /** 방금 쓰러뜨린 보스에게서 받은 보너스(화면에 잠깐 보인다) */
+  popup: { items: [string, number][]; at: number } | null = null;
+  arrived = false;
+  /** 달린 거리와 같지만 보스전 동안에도 배경이 흐르도록 계속 늘어난다. */
+  scroll = 0;
+  prevScroll = 0;
   /** 막이 바뀐 뒤 지난 시간. 막 이름을 잠깐 보여 주는 데 쓴다. */
   actTime = 0;
   /** 최근 공중 점프의 시각. 먼지 효과를 그린다. */
@@ -135,12 +131,9 @@ export class Engine {
   private hazardIdx = 0;
   private coinIdx = 0;
   private itemIdx = 0;
-  private attackIdx = 0;
   private coinTaken: boolean[];
   private itemTaken: boolean[];
   private obstacleHit = new Set<Hazard>();
-  private hintUntil = HINT_SECONDS;
-  private hintText: string | null = HINT_START;
 
   constructor({ seed = Date.now(), viewW = 640, level }: EngineOptions = {}) {
     this.level = level ?? buildLevel(seed);
@@ -173,7 +166,7 @@ export class Engine {
   /* ───────── 파생 값 ───────── */
 
   get riding() {
-    return this.effect?.kind === "bus" || this.effect?.kind === "subway";
+    return this.effect?.kind === "bus";
   }
 
   get invulnerable() {
@@ -193,27 +186,51 @@ export class Engine {
     return playerScreenX(this.viewW);
   }
 
+  /**
+   * 집까지 온 정도(0~1). 막의 보스 앞에서는 그 막의 97%까지만 차고, 보스를 쓰러뜨려야 다음 막으로 넘어간다.
+   * 보스전 동안에는 달린 거리가 늘지 않으므로 이 값도 늘지 않는다.
+   */
   get progress() {
-    return Math.min(1, this.dist / TOTAL_DISTANCE);
+    if (this.arrived) return 1;
+    const start = actStart(this.act);
+    const into = Math.max(0, Math.min(this.dist - start, actLength(this.act)));
+    return Math.min(1, (start + 0.97 * into) / TOTAL_DISTANCE);
   }
 
-  /** 달린 거리와 동전으로 계산한 지금까지의 점수 */
+  /** 달린 거리, 동전, 보스 보너스로 계산한 지금까지의 점수 */
   get score() {
     return (
       Math.floor(this.dist / DISTANCE_PER_POINT) +
       this.coins * COIN_VALUE +
-      (this.phase === "arrived" || this.result?.arrived
-        ? ARRIVAL_BONUS + this.hp * HP_BONUS
-        : 0)
+      this.bonus +
+      (this.arrived ? ARRIVAL_BONUS + this.hp * HP_BONUS : 0)
     );
   }
 
-  get hint(): string | null {
-    return this.t < this.hintUntil ? this.hintText : null;
+  /** 화면 위쪽에 크게 보이는 글: 막 이름, 보스 등장과 격파 */
+  get banner(): string | null {
+    const b = this.battle;
+    if (b) {
+      if (b.stage === "intro") return `${b.def.name} 등장!`;
+      if (b.stage === "defeat" && b.stageTime > 0.3) return `${b.def.name} 격파!`;
+      return null;
+    }
+    return this.actTime < BANNER_SECONDS ? `${this.act + 1}막 · ${ACTS[this.act].label}` : null;
   }
 
-  get bannerAct(): number | null {
-    return this.actTime < BANNER_SECONDS ? this.act : null;
+  /** 배너 아래에 보이는 한 줄 안내 */
+  get hint(): string | null {
+    const b = this.battle;
+    if (b) {
+      if (b.stage === "intro" || (b.stage === "fight" && b.fight < BOSS_HINT_SECONDS)) return b.def.hint;
+      return b.item?.high ? HIGH_ITEM_HINT : null;
+    }
+    return this.t < HINT_SECONDS ? HINT_START : null;
+  }
+
+  /** 높은 아이템 안내는 아이템이 지나가는 곳을 피해 아래쪽에 보여 준다. */
+  get hintLow(): boolean {
+    return this.battle?.stage === "fight" && !!this.battle.item?.high;
   }
 
   isCoinTaken(i: number) {
@@ -231,14 +248,9 @@ export class Engine {
     return out;
   }
 
-  /** 탄이 지금 화면 어디에 있는지 */
-  shotScreenX(shot: Shot, t = this.attackTime) {
-    const x0 = this.viewW - 70;
-    return x0 + ((this.playerX - x0) * (t - shot.born)) / SHOT_FLIGHT;
-  }
-
-  private get attackTime() {
-    return this.attack?.t ?? 0;
+  /** 보스의 공격이나 아이템이 지금 화면 어디에 있는지 */
+  bossX(o: { born: number }) {
+    return this.battle ? this.battle.screenX(o, this.viewW, this.playerX) : this.viewW;
   }
 
   /* ───────── 시간 ───────── */
@@ -266,6 +278,7 @@ export class Engine {
     const dt = STEP;
     this.prevDist = this.dist;
     this.prevY = this.y;
+    this.prevScroll = this.scroll;
     if (this.phase === "ended") return;
     this.t += dt;
 
@@ -286,23 +299,28 @@ export class Engine {
       }
     }
 
-    this.dist += this.speed * dt;
-    const act = actAt(this.dist);
-    if (act !== this.act) this.enterAct(act);
-    if (this.dist >= TOTAL_DISTANCE) {
-      this.dist = TOTAL_DISTANCE;
-      this.phase = "arrived";
-      this.holdLeft = ARRIVAL_HOLD;
-      this.effect = null;
-      return;
+    // 배경은 보스전 동안에도 흐르지만, 달린 거리는 보스가 나오는 막의 끝에서 멈춘다.
+    const move = this.speed * dt;
+    this.scroll += move;
+    if (!this.battle) {
+      this.dist += move;
+      const end = actEnd(this.act);
+      if (this.dist >= end) {
+        this.dist = end;
+        // 질주 아이템의 효과가 남아 있으면 끝난 뒤에 보스가 나온다.
+        if (!this.effect) this.startBoss();
+      }
     }
 
     this.moveVertically(dt);
     if (this.phase !== "running") return;
+    if (this.battle) {
+      this.updateBattle(dt);
+      return;
+    }
     this.updateHazards();
     this.collectCoins();
     this.collectItems();
-    this.updateAttack(dt);
   }
 
   /* ───────── 규칙 ───────── */
@@ -311,9 +329,52 @@ export class Engine {
     this.act = act;
     this.actTime = 0;
     this.events.push({ type: "act", act });
+  }
+
+  private startBoss() {
+    this.battle = new BossFight(BOSSES[this.act]);
+    this.events.push({ type: "boss", event: "intro" });
+  }
+
+  private updateBattle(dt: number) {
+    const b = this.battle!;
+    const events: BossEvent[] = b.step(dt, {
+      y: this.y,
+      invulnerable: this.invulnerable,
+      x: this.playerX,
+      viewW: this.viewW,
+    });
+    for (const e of events) {
+      if (e.type === "strike") {
+        this.damage("shot");
+        if (this.phase !== "running") return;
+      } else if (e.type === "defeat") {
+        this.bonus += e.bonus.reduce((sum, [, v]) => sum + v, 0);
+        this.popup = { items: e.bonus, at: this.t };
+        this.events.push({ type: "boss", event: "defeat" });
+      } else if (e.type === "done") {
+        this.finishBoss();
+        return;
+      } else {
+        this.events.push({ type: "boss", event: e.type });
+      }
+    }
+  }
+
+  /** 보스가 쓰러지는 모습이 끝나면 체력이 1칸 돌아오고 다음 막으로, 마지막 막이면 집에 도착한다. */
+  private finishBoss() {
+    this.battle = null;
     if (this.hp < MAX_HP) {
       this.hp += 1;
       this.events.push({ type: "heal", hp: this.hp });
+    }
+    if (this.act === ACTS.length - 1) {
+      this.arrived = true;
+      this.phase = "arrived";
+      this.holdLeft = ARRIVAL_HOLD;
+      this.effect = null;
+    } else {
+      this.enterAct(this.act + 1);
     }
   }
 
@@ -326,7 +387,6 @@ export class Engine {
       this.phase = "dying";
       this.holdLeft = DEATH_HOLD;
       this.effect = null;
-      this.attack = null;
     }
   }
 
@@ -438,44 +498,8 @@ export class Engine {
     }
   }
 
-  private updateAttack(dt: number) {
-    const planned = this.level.attacks[this.attackIdx];
-    if (!this.attack && planned && this.dist >= planned.x && !this.effect && this.grace <= 0) {
-      this.attackIdx++;
-      this.attack = { plan: planned, t: 0, shots: [], hints: 0 };
-    }
-    const a = this.attack;
-    if (!a) return;
-    a.t += dt;
-    while (a.hints < a.plan.hints.length && a.t >= a.plan.hints[a.hints].offset) {
-      const text = a.plan.hints[a.hints++].text;
-      this.hintText = text;
-      this.hintUntil = this.t + Math.max(BOSS_WARNING + 0.4, HINT_SECONDS - 0.4);
-      this.events.push({ type: "hint", text });
-    }
-    for (const plan of a.plan.shots) {
-      if (a.t >= plan.offset && !a.shots.some((s) => s.offset === plan.offset)) {
-        a.shots.push({ ...plan, born: plan.offset, index: a.shots.length, hit: false });
-      }
-    }
-    for (const s of a.shots) {
-      if (s.hit || this.invulnerable) continue;
-      const x = this.shotScreenX(s, a.t);
-      if (Math.abs(x - this.playerX) >= 22) continue;
-      const feet = this.y;
-      const struck =
-        s.height === "low" ? feet < 34 : feet + PLAYER_H > 92 && feet < 124;
-      if (struck) {
-        s.hit = true;
-        this.damage("shot");
-        if (this.phase !== "running") return;
-      }
-    }
-    if (a.t >= a.plan.duration) this.attack = null;
-  }
-
   private finish() {
-    const arrived = this.phase === "arrived";
+    const arrived = this.arrived;
     this.phase = "ended";
     const act = this.act;
     this.result = {

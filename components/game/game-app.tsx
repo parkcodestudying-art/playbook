@@ -17,7 +17,6 @@ import {
   subscribeBestScore,
   type RecordOutcome,
 } from "@/lib/game/best-score";
-import { ACTS } from "@/lib/game/config";
 import { Engine, type RunResult } from "@/lib/game/engine";
 import { Renderer, fitStage } from "@/lib/game/renderer";
 
@@ -45,9 +44,10 @@ export function GameApp() {
 
   const [screen, setScreenState] = useState<Screen>("start");
   const [frame, setFrame] = useState<Frame>({ viewW: 640, width: 0, height: 0 });
-  const [hud, setHud] = useState<{ banner: number | null; hint: string | null }>({
+  const [hud, setHud] = useState<{ banner: string | null; hint: string | null; low: boolean }>({
     banner: null,
     hint: null,
+    low: false,
   });
   const [ended, setEnded] = useState<{ result: RunResult; outcome: RecordOutcome } | null>(null);
   const [ready, setReady] = useState(false);
@@ -71,7 +71,7 @@ export function GameApp() {
     readyRef.current = false;
     setReady(false);
     setEnded(null);
-    setHud({ banner: 0, hint: null });
+    setHud({ banner: null, hint: null, low: false });
     // 방금 누른 단추나 키가 다음 입력을 가로채지 않게 한다.
     (document.activeElement as HTMLElement | null)?.blur?.();
     setScreen("run");
@@ -150,8 +150,9 @@ export function GameApp() {
     g.resetClock();
     let last = performance.now();
     let raf = 0;
-    let shownBanner: number | null = -1;
+    let shownBanner: string | null = "";
     let shownHint: string | null = "";
+    let shownLow = false;
 
     const tick = (now: number) => {
       g.advance((now - last) / 1000);
@@ -160,12 +161,14 @@ export function GameApp() {
       for (const e of g.drainEvents()) if (e.type === "ended") finished = e.result;
       r.draw(g, g.alpha);
 
-      const banner = g.bannerAct;
+      const banner = g.banner;
       const hint = g.hint;
-      if (banner !== shownBanner || hint !== shownHint) {
+      const low = g.hintLow;
+      if (banner !== shownBanner || hint !== shownHint || low !== shownLow) {
         shownBanner = banner;
         shownHint = hint;
-        setHud({ banner, hint });
+        shownLow = low;
+        setHud({ banner, hint, low });
       }
       if (finished) {
         const outcome = recordScore(finished.score);
@@ -257,7 +260,6 @@ export function GameApp() {
   }, [startRun, pause, resume]);
 
   const frameStyle = { width: frame.width, height: frame.height };
-  const bannerAct = hud.banner !== null ? ACTS[hud.banner] : null;
   const playing = screen === "run" || screen === "paused" || screen === "countdown";
 
   return (
@@ -276,11 +278,11 @@ export function GameApp() {
           {playing && (
             <div
               aria-live="polite"
-              className="pointer-events-none absolute inset-x-0 top-[22%] flex flex-col items-center gap-2 px-3 text-center"
+              className={`pointer-events-none absolute inset-x-0 ${hud.low ? "top-[47%]" : "top-[27%]"} flex flex-col items-center gap-2 px-3 text-center`}
             >
-              {bannerAct && (
+              {hud.banner && (
                 <p className="font-heading text-3xl font-bold text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.6)]">
-                  {hud.banner! + 1}막 · {bannerAct.label}
+                  {hud.banner}
                 </p>
               )}
               {hud.hint && (

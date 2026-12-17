@@ -7,7 +7,6 @@ import {
   JUMP2,
   OBSTACLE_SIZE,
   RIDE,
-  SHOT_FLIGHT,
   TONIC,
   actSpeed,
   actStart,
@@ -43,44 +42,16 @@ export interface ItemSpawn {
   x: number;
 }
 
-export interface ShotPlan {
-  /** 공격이 시작된 뒤 탄이 나가는 시각(초) */
-  offset: number;
-  kind: "call" | "talk";
-  height: "low" | "high";
-}
-
-export interface AttackPlan {
-  act: number;
-  x: number;
-  shots: ShotPlan[];
-  hints: { offset: number; text: string }[];
-  /** 상사가 나타나서 물러날 때까지(초) */
-  duration: number;
-}
-
 export interface Level {
   seed: number;
   hazards: Hazard[];
   coins: Coin[];
   items: ItemSpawn[];
-  attacks: AttackPlan[];
 }
 
 /** 아이템 효과가 달려서 덮는 길이(그 막의 기본 속도로 달린 초 단위). */
 export const itemZoneLength = (kind: ItemKind) =>
   kind === "tonic" ? TONIC.duration * TONIC.multiplier : RIDE.duration * RIDE.multiplier;
-
-const CALL_HINT = "벨소리가 울리면 박자에 맞춰 점프!";
-const TALK_HINT = "낮은 말풍선은 점프, 높은 말풍선은 그냥 달리기!";
-
-type Call = (offsets: number[]) => ShotPlan[];
-const calls: Call = (offsets) =>
-  offsets.map((offset) => ({ offset, kind: "call" as const, height: "low" as const }));
-const talks = (offsets: number[], heights: ("low" | "high")[]): ShotPlan[] =>
-  offsets.map((offset, i) => ({ offset, kind: "talk" as const, height: heights[i] }));
-const beats = (start: number, interval: number, n: number) =>
-  Array.from({ length: n }, (_, i) => start + i * interval);
 
 interface ActScript {
   /** 구멍과 장애물이 나오는 시각(막이 시작하고 기본 속도로 달린 초) */
@@ -88,77 +59,39 @@ interface ActScript {
   gaps: [number, number];
   wide: [number, number];
   items: { kind: ItemKind; at: number }[];
-  attacks: { at: number; shots: ShotPlan[]; hints: { offset: number; text: string }[] }[];
 }
 
-const interval = (act: number) => ACTS[act].shotInterval;
-
+/**
+ * 막마다 달리는 구간의 배치. 시각은 그 막이 시작하고 기본 속도로 달린 초입니다.
+ * 막의 끝(1막 26초, 2~4막 28초)에서 보스가 나오므로 마지막 위험은 그보다 2초 이상 앞에 둡니다.
+ * 질주 아이템은 막마다 하나이고, 효과가 끝나는 자리와 그 뒤 1초에는 구멍이 없습니다.
+ */
 const SCRIPTS: ActScript[] = [
   {
-    hazards: [4.0, 6.8, 9.6, 13.0, 15.8, 18.6, 24.0, 27.0],
-    gaps: [3, 3],
+    hazards: [4.0, 6.8, 9.6, 12.4, 15.2, 18.0, 23.0],
+    gaps: [2, 3],
     wide: [0, 0],
-    items: [
-      { kind: "bus", at: 12.0 },
-      { kind: "tonic", at: 25.6 },
-    ],
-    attacks: [
-      {
-        at: 32.4,
-        shots: calls(beats(1.5, interval(0), 3)),
-        hints: [{ offset: 0.1, text: CALL_HINT }],
-      },
-    ],
+    items: [{ kind: "bus", at: 11.0 }],
   },
   {
-    hazards: [3.6, 6.0, 8.4, 10.8, 13.6, 16.0, 18.4, 20.8, 24.4, 26.8, 29.2, 31.6, 34.0],
-    gaps: [4, 5],
+    hazards: [3.6, 6.0, 8.4, 10.8, 13.6, 15.8, 20.0, 22.4, 24.8],
+    gaps: [3, 4],
     wide: [1, 2],
-    items: [{ kind: "subway", at: 12.4 }],
-    attacks: [
-      {
-        at: 36.0,
-        shots: talks(beats(1.5, interval(1), 4), ["low", "high", "low", "high"]),
-        hints: [{ offset: 0.1, text: TALK_HINT }],
-      },
-    ],
+    items: [{ kind: "tonic", at: 12.4 }],
   },
   {
-    hazards: [3.4, 5.5, 7.6, 9.7, 11.8, 14.5, 16.6, 18.7, 20.8, 25.4, 27.5, 29.6, 31.7, 33.8, 35.9],
-    gaps: [5, 5],
+    hazards: [3.4, 5.5, 7.6, 10.4, 12.6, 14.8, 17.0, 21.0, 23.0, 25.0],
+    gaps: [4, 4],
     wide: [2, 2],
-    items: [{ kind: "bus", at: 13.4 }],
-    attacks: [
-      {
-        at: 37.4,
-        shots: calls(beats(1.5, interval(2), 3)),
-        hints: [{ offset: 0.1, text: CALL_HINT }],
-      },
-    ],
+    items: [{ kind: "bus", at: 9.0 }],
   },
   {
-    hazards: [3.4, 5.3, 7.2, 9.1, 11.0, 13.6, 15.5, 19.7, 21.6, 23.5, 25.4, 27.3, 29.2, 31.1],
-    gaps: [5, 5],
+    hazards: [3.4, 5.3, 7.2, 9.1, 11.0, 13.6, 15.5, 19.4, 21.3, 23.2, 25.1],
+    gaps: [4, 4],
     wide: [3, 3],
-    items: [{ kind: "tonic", at: 12.6 }],
-    attacks: [
-      {
-        at: 32.4,
-        shots: [
-          ...calls(beats(1.5, interval(3), 3)),
-          ...talks(beats(5.7, interval(3), 4), ["low", "high", "high", "low"]),
-        ],
-        hints: [
-          { offset: 0.1, text: CALL_HINT },
-          { offset: 4.2, text: TALK_HINT },
-        ],
-      },
-    ],
+    items: [{ kind: "tonic", at: 12.0 }],
   },
 ];
-
-/** 물러가는 데 걸리는 시간 */
-const RETREAT = 1;
 
 /** 구멍 위의 동전이 따라가는 점프 궤적. 넓은 구멍은 첫 점프의 꼭대기에서 한 번 더 뛴다. */
 function jumpPath(wide: boolean, speed: number) {
@@ -199,7 +132,6 @@ export function buildLevel(seed: number): Level {
   const rng = createRng(seed);
   const hazards: Hazard[] = [];
   const items: ItemSpawn[] = [];
-  const attacks: AttackPlan[] = [];
   const coins: Coin[] = [];
 
   // 1막 시작 길에 놓는 동전: 달리기만 해도 먹는다
@@ -232,19 +164,8 @@ export function buildLevel(seed: number): Level {
 
     for (const it of script.items) items.push({ kind: it.kind, act, x: at(it.at) });
 
-    for (const a of script.attacks) {
-      const last = Math.max(...a.shots.map((s) => s.offset));
-      attacks.push({
-        act,
-        x: at(a.at),
-        shots: a.shots,
-        hints: a.hints,
-        duration: last + SHOT_FLIGHT + RETREAT,
-      });
-    }
-
     // 동전
-    actHazards.forEach((h, i) => {
+    actHazards.forEach((h) => {
       if (h.type === "obstacle") {
         const cx = h.x + h.w / 2;
         for (const k of [-1, 0, 1]) coins.push({ x: cx + k * 30, y: 108 - 12 * k * k });
@@ -258,18 +179,9 @@ export function buildLevel(seed: number): Level {
           coins.push({ x: from + p.dx, y: p.y + 30 });
         }
       }
-      // 위험과 다음 위험 사이의 한가운데에 땅 위 동전 세 개
-      const next = actHazards[i + 1];
-      if (next && i % 4 === 1) {
-        const hasItem = items.some((it) => it.x > h.x && it.x < next.x);
-        if (!hasItem) {
-          const mid = (h.x + h.w + next.x) / 2;
-          for (let c = -1; c <= 1; c++) coins.push({ x: mid + c * 26, y: 26 });
-        }
-      }
     });
   });
 
   coins.sort((a, b) => a.x - b.x);
-  return { seed, hazards, coins, items, attacks };
+  return { seed, hazards, coins, items };
 }

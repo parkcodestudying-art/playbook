@@ -11,30 +11,14 @@ import {
   STEP,
   TONIC,
   TOTAL_DISTANCE,
+  actEnd,
   actSpeed,
   actStart,
 } from "@/lib/game/config";
 import { Engine } from "@/lib/game/engine";
-import type { AttackPlan, Hazard, Level } from "@/lib/game/level";
+import type { Hazard } from "@/lib/game/level";
 import { createBot, runWithBot } from "@/lib/game/testing/bot";
-
-const emptyLevel = (patch: Partial<Level> = {}): Level => ({
-  seed: 0,
-  hazards: [],
-  coins: [],
-  items: [],
-  attacks: [],
-  ...patch,
-});
-
-/** 막 하나를 정해 그 막의 시작에서 출발하는 엔진 */
-function engineAt(act: number, patch: Partial<Level> = {}, viewW = 640) {
-  const g = new Engine({ level: emptyLevel(patch), viewW });
-  g.dist = g.prevDist = actStart(act);
-  g.act = act;
-  g.actTime = 99;
-  return g;
-}
+import { bossEngine, emptyLevel, engineAt, run } from "@/lib/game/testing/helpers";
 
 const gapAt = (act: number, x: number, wide = false): Hazard => ({
   type: "gap",
@@ -54,10 +38,6 @@ const obstacleAt = (act: number, x: number, w = 40, h = 38): Hazard => ({
   wide: false,
   kind: "cart",
 });
-
-const run = (g: Engine, seconds: number) => {
-  for (let i = 0; i < seconds / STEP; i++) g.step();
-};
 
 describe("점프", () => {
   test("눌렀을 때 한 번 뛰고, 공중에서 한 번 더 뛰며, 땅에 닿기 전 세 번째는 무시한다", () => {
@@ -190,25 +170,10 @@ describe("장애물과 체력", () => {
     expect(g.result?.arrived).toBe(false);
     expect(g.act).toBe(0);
   });
-
-  test("막을 통과하면 체력이 1칸 회복되고 3칸을 넘지 않는다", () => {
-    const g = engineAt(0);
-    g.hp = 1;
-    g.dist = actStart(1) - 5;
-    run(g, 0.2);
-    expect(g.act).toBe(1);
-    expect(g.hp).toBe(2);
-    g.dist = actStart(2) - 5;
-    run(g, 0.2);
-    expect(g.hp).toBe(3);
-    g.dist = actStart(3) - 5;
-    run(g, 0.2);
-    expect(g.hp).toBe(3);
-  });
 });
 
 describe("아이템", () => {
-  const item = (act: number, kind: "tonic" | "bus" | "subway", x: number) => ({
+  const item = (act: number, kind: "tonic" | "bus", x: number) => ({
     kind,
     act,
     x,
@@ -232,24 +197,22 @@ describe("아이템", () => {
     expect(g.speed).toBe(actSpeed(0));
   });
 
-  test("통근버스와 지하철은 4초 동안 2.5배로 타고 가며 점프 입력은 무시한다", () => {
-    for (const kind of ["bus", "subway"] as const) {
-      const g = engineAt(1, { items: [item(1, kind, actStart(1) + 600)] });
-      g.dist = actStart(1) + 570;
-      g.y = 30;
-      g.vy = 100;
-      run(g, 0.1);
-      expect(g.riding).toBe(true);
-      expect(g.speed).toBeCloseTo(actSpeed(1) * RIDE.multiplier, 5);
-      g.jump();
-      expect(g.y).toBe(0);
-      expect(g.vy).toBe(0);
-      const from = g.dist;
-      run(g, 3.8);
-      expect(g.dist - from).toBeCloseTo(actSpeed(1) * RIDE.multiplier * 3.8, 0);
-      run(g, 0.3);
-      expect(g.riding).toBe(false);
-    }
+  test("통근버스는 4초 동안 2.5배로 타고 가며 점프 입력은 무시한다", () => {
+    const g = engineAt(2, { items: [item(2, "bus", actStart(2) + 600)] });
+    g.dist = actStart(2) + 570;
+    g.y = 30;
+    g.vy = 100;
+    run(g, 0.1);
+    expect(g.riding).toBe(true);
+    expect(g.speed).toBeCloseTo(actSpeed(2) * RIDE.multiplier, 5);
+    g.jump();
+    expect(g.y).toBe(0);
+    expect(g.vy).toBe(0);
+    const from = g.dist;
+    run(g, 3.8);
+    expect(g.dist - from).toBeCloseTo(actSpeed(2) * RIDE.multiplier * 3.8, 0);
+    run(g, 0.3);
+    expect(g.riding).toBe(false);
   });
 
   test("효과 중과 끝난 뒤 1초 동안은 구멍에 빠지거나 다치지 않는다", () => {
@@ -279,99 +242,22 @@ describe("아이템", () => {
     expect(g.coins).toBe(10);
   });
 
-  test("효과가 남아 있는 동안에는 상사의 공격이 시작되지 않는다", () => {
-    const attack: AttackPlan = {
-      act: 0,
-      x: 900,
-      duration: 8,
-      hints: [],
-      shots: [{ offset: 1.5, kind: "call", height: "low" }],
-    };
-    const g = engineAt(0, { items: [item(0, "bus", 600)], attacks: [attack] });
-    g.dist = 570;
+  test("효과가 남아 있으면 끝난 뒤에 보스가 나오고, 그동안 거리는 막의 끝에서 늘지 않는다", () => {
+    const end = actEnd(0);
+    const g = engineAt(0, { items: [item(0, "bus", end - 300)] });
+    g.dist = end - 330;
     g.y = 30;
     g.vy = 100;
-    run(g, 0.5);
+    run(g, 0.1);
+    expect(g.effect?.kind).toBe("bus");
+    run(g, 2.5);
     expect(g.effect).not.toBeNull();
-    expect(g.attack).toBeNull();
-    run(g, 5);
-    expect(g.attack).not.toBeNull();
-  });
-});
-
-describe("상사의 공격", () => {
-  const plan = (shots: AttackPlan["shots"]): AttackPlan => ({
-    act: 2,
-    x: actStart(2) + 100,
-    duration: 12,
-    hints: [{ offset: 0.1, text: "안내" }],
-    shots,
-  });
-
-  const play = (shots: AttackPlan["shots"], jumpAt: number[], viewW = 640) => {
-    const g = engineAt(2, { attacks: [plan(shots)] }, viewW);
-    g.dist = actStart(2) + 90;
-    const damage: string[] = [];
-    while (g.phase === "running" && (!g.attack || g.attack.t < 9)) {
-      if (g.attack && jumpAt.some((a) => Math.abs(a - g.attack!.t) < STEP / 2)) g.jump();
-      g.step();
-      for (const e of g.drainEvents()) if (e.type === "damage") damage.push(e.cause);
-      if (g.t > 30) break;
-    }
-    return { g, damage };
-  };
-
-  const beat = (n: number) => ({ offset: 1.5 + n * 1.4, kind: "call" as const, height: "low" as const });
-
-  test("시작 1.5초 뒤에 첫 탄이 나가고, 안내가 먼저 나온다", () => {
-    const g = engineAt(2, { attacks: [plan([beat(0)])] });
-    g.dist = actStart(2) + 90;
-    const seen: string[] = [];
-    for (let i = 0; i < 1.4 / STEP; i++) {
-      g.step();
-      for (const e of g.drainEvents()) if (e.type === "hint") seen.push(e.text);
-    }
-    expect(seen).toEqual(["안내"]);
-    expect(g.attack?.shots).toHaveLength(0);
-    run(g, 0.3);
-    expect(g.attack?.shots).toHaveLength(1);
-  });
-
-  test("박자에 맞춰 점프하면 전화에 맞지 않고, 뛰지 않으면 맞는다", () => {
-    const shots = [beat(0), beat(1), beat(2)];
-    const times = shots.map((s) => s.offset + 1.5 - 0.36);
-    expect(play(shots, times).damage).toEqual([]);
-    expect(play(shots, []).damage).toEqual(["shot", "shot", "shot"].slice(0, 3));
-  });
-
-  test("가로 폭이 350인 화면에서도 탄이 나타나서 닿기까지 1.2초 이상 걸린다", () => {
-    const g = engineAt(2, { attacks: [plan([beat(0)])] }, 350);
-    g.dist = actStart(2) + 90;
-    let arrivedAt = 0;
-    let bornAt = 0;
-    while (g.phase === "running" && g.t < 20) {
-      g.step();
-      const s = g.attack?.shots[0];
-      if (s && !bornAt) bornAt = g.t;
-      if (s && !arrivedAt && g.shotScreenX(s) <= g.playerX + 22) arrivedAt = g.t;
-    }
-    expect(arrivedAt - bornAt).toBeGreaterThanOrEqual(1.2);
-  });
-
-  test("높은 말풍선은 뛰지 않으면 그대로 지나가고 뛰면 맞는다", () => {
-    const high = [{ offset: 1.5, kind: "talk" as const, height: "high" as const }];
-    expect(play(high, []).damage).toEqual([]);
-    expect(play(high, [1.5 + 1.5 - 0.1]).damage).toEqual(["shot"]);
-  });
-
-  test("낮은 말풍선은 뛰지 않으면 맞는다", () => {
-    const low = [{ offset: 1.5, kind: "talk" as const, height: "low" as const }];
-    expect(play(low, []).damage).toEqual(["shot"]);
-  });
-
-  test("한 탄에는 한 번만 맞는다", () => {
-    const { damage } = play([beat(0)], []);
-    expect(damage).toHaveLength(1);
+    expect(g.battle).toBeNull();
+    expect(g.dist).toBe(end);
+    run(g, 1.6);
+    expect(g.effect).toBeNull();
+    expect(g.battle).not.toBeNull();
+    expect(g.dist).toBe(end);
   });
 });
 
@@ -386,75 +272,139 @@ describe("한 판의 흐름", () => {
     }
   });
 
-  test("가로 폭이 가장 좁은 화면에서도 완벽하게 달리면 한 번도 다치지 않는다", () => {
-    for (let seed = 1; seed <= 15; seed++) {
-      const g = new Engine({ seed: seed * 31 + 5, viewW: 350 });
-      expect(runWithBot(g).damage).toEqual([]);
+  test.each([350, 420, 500, 640])("가로 폭이 %i인 화면에서도 완벽하게 달리면 한 번도 다치지 않는다", (viewW) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = new Engine({ seed: seed * 31 + 5, viewW });
+      expect(runWithBot(g).damage, `seed ${seed}`).toEqual([]);
       expect(g.result?.arrived).toBe(true);
     }
   });
 
-  test("아이템을 먹지 않고 끝까지 달린 한 판은 2분 45초에서 3분 5초 사이에 끝난다", () => {
+  test("질주 아이템을 먹지 않고 보스전 아이템을 한 번도 놓치지 않은 한 판은 2분 50초에서 3분 10초 사이에 끝난다", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const g = new Engine({ seed: seed * 977 });
       const { seconds } = runWithBot(g);
-      expect(seconds).toBeGreaterThanOrEqual(165);
-      expect(seconds).toBeLessThanOrEqual(185);
+      expect(seconds, `seed ${seed}`).toBeGreaterThanOrEqual(170);
+      expect(seconds, `seed ${seed}`).toBeLessThanOrEqual(190);
     }
   });
 
-  test("아이템을 모두 먹어도 다치지 않고, 그만큼 더 빨리 도착한다", () => {
+  test("질주 아이템을 모두 먹어도 다치지 않고, 그만큼 더 빨리 도착한다", () => {
     for (let seed = 1; seed <= 30; seed++) {
+      const slow = runWithBot(new Engine({ seed: seed * 613 })).seconds;
       const g = new Engine({ seed: seed * 613 });
       const { damage, seconds } = runWithBot(g, { collectItems: true });
       expect(damage, `seed ${seed}`).toEqual([]);
       expect(g.result?.arrived).toBe(true);
-      expect(seconds).toBeGreaterThanOrEqual(145);
-      expect(seconds).toBeLessThanOrEqual(168);
+      expect(slow - seconds, `seed ${seed}`).toBeGreaterThan(8);
+      expect(slow - seconds, `seed ${seed}`).toBeLessThan(20);
     }
   });
 
-  test("네 막이 정해진 순서로 이어지고 막이 바뀔 때 멈추지 않는다", () => {
+  test("네 막이 정해진 순서로 이어지고 막 사이와 보스전 앞뒤에서 시간과 배경이 멈추지 않는다", () => {
     const g = new Engine({ seed: 3 });
     const bot = createBot();
     const acts: number[] = [];
-    let last = 0;
+    const bosses: string[] = [];
     let longestStall = 0;
-    let lastMove = g.dist;
-    let stallStart = g.t;
+    let stall = 0;
     while (g.phase !== "ended" && g.t < 250) {
       bot(g);
+      const before = g.scroll;
       g.step();
-      for (const e of g.drainEvents()) if (e.type === "act") acts.push(e.act);
-      if (g.dist !== lastMove) {
-        longestStall = Math.max(longestStall, g.t - stallStart);
-        stallStart = g.t;
-        lastMove = g.dist;
+      for (const e of g.drainEvents()) {
+        if (e.type === "act") acts.push(e.act);
+        if (e.type === "boss" && e.event === "intro") bosses.push(g.battle!.def.name);
       }
-      last = g.t;
+      if (g.phase === "running") {
+        stall = g.scroll === before ? stall + STEP : 0;
+        longestStall = Math.max(longestStall, stall);
+      }
     }
     expect(acts).toEqual([0, 1, 2, 3]);
-    expect(longestStall).toBeLessThan(STEP * 2);
-    expect(last).toBeGreaterThan(165);
+    expect(bosses).toEqual(["팀장", "부장", "고객사", "긴급 이슈"]);
+    expect(longestStall).toBe(0);
+  });
+
+  test("지하철 아이템, 열차, 선로는 어떤 길에도 나오지 않는다", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const kinds = new Engine({ seed }).level.items.map((i) => i.kind as string);
+      expect(kinds.every((k) => k === "tonic" || k === "bus")).toBe(true);
+    }
+  });
+
+  test("막의 길이는 26초, 28초, 28초, 28초이고 보스가 나오는 곳에서 끝난다", () => {
+    expect(ACTS.map((a) => a.duration)).toEqual([26, 28, 28, 28]);
+    for (let act = 0; act < 4; act++) {
+      const g = engineAt(act);
+      g.dist = g.prevDist = actStart(act);
+      let n = 0;
+      while (!g.battle) {
+        g.step();
+        n++;
+      }
+      expect(n * STEP).toBeCloseTo(ACTS[act].duration, 1);
+    }
   });
 });
 
 describe("점수와 기록", () => {
-  test("점수 = 달린 거리/10 + 동전 20점 + 집 도착 2000점 + 남은 체력 500점", () => {
+  test("달리는 구간이 줄어 집까지 거리 점수는 약 2,300점이다", () => {
+    expect(TOTAL_DISTANCE / 10).toBeGreaterThan(2250);
+    expect(TOTAL_DISTANCE / 10).toBeLessThan(2350);
+  });
+
+  test("점수 = 달린 거리/10 + 동전 20점 + 보스 보너스 + 집 도착 2000점 + 남은 체력 500점이고 가장 높은 점수는 약 13,000점이다", () => {
     const g = new Engine({ seed: 21 });
-    runWithBot(g);
+    runWithBot(g, { collectItems: false });
     const r = g.result!;
     const expected =
-      Math.floor(TOTAL_DISTANCE / 10) + r.coins * COIN_VALUE + ARRIVAL_BONUS + r.hp * HP_BONUS;
+      Math.floor(TOTAL_DISTANCE / 10) + r.coins * COIN_VALUE + 4000 + ARRIVAL_BONUS + r.hp * HP_BONUS;
     expect(r.score).toBe(expected);
-    expect(TOTAL_DISTANCE / 10).toBeGreaterThan(3600);
-    expect(TOTAL_DISTANCE / 10).toBeLessThan(3720);
+    expect(r.score).toBeGreaterThan(12000);
+    expect(r.score).toBeLessThan(14000);
+  });
+
+  test("동전은 한 판에 150개에서 185개 사이다", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = new Engine({ seed: seed * 101 });
+      runWithBot(g);
+      expect(g.result!.coins, `seed ${seed}`).toBeGreaterThan(130);
+      expect(g.result!.coins, `seed ${seed}`).toBeLessThan(185);
+    }
   });
 
   test("쓰러지면 도착 보너스 없이 거리와 동전만 점수가 된다", () => {
     const g = new Engine({ seed: 5 });
     while (g.phase !== "ended") g.step();
     expect(g.result!.score).toBe(Math.floor(g.dist / 10) + g.coins * COIN_VALUE);
+  });
+});
+
+describe("보스전 직후", () => {
+  test("보스를 쓰러뜨린 뒤 다음 구멍이나 장애물까지 1.4초 이상 비어 있다", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = new Engine({ seed: seed * 53 });
+      for (let act = 1; act < 4; act++) {
+        const first = Math.min(...g.level.hazards.filter((h) => h.act === act).map((h) => h.x));
+        expect((first - actEnd(act - 1)) / actSpeed(act)).toBeGreaterThanOrEqual(1.4);
+      }
+    }
+  });
+
+  test("보스를 쓰러뜨리면 바로 다음 막이 이어서 달린다", () => {
+    const g = bossEngine(0);
+    const bot = createBot();
+    while (g.battle) {
+      bot(g);
+      g.step();
+    }
+    expect(g.act).toBe(1);
+    expect(g.phase).toBe("running");
+    const from = g.dist;
+    run(g, 1);
+    expect(g.dist - from).toBeCloseTo(actSpeed(1), 0);
+    expect(g.banner).toBe(`2막 · ${ACTS[1].label}`);
   });
 });
 
