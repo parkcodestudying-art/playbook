@@ -22,39 +22,6 @@ const fmt = (n: number) => n.toLocaleString("ko-KR");
 /** 가로로 든 낮은 휴대폰 화면 */
 const SHORT_LANDSCAPE = "[@media(orientation:landscape)_and_(max-height:480px)]";
 
-export function StartOverlay({
-  best,
-  onStart,
-}: {
-  best: number;
-  onStart: () => void;
-}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => ref.current?.focus(), []);
-  return (
-    <div
-      className="absolute inset-0 z-20 flex cursor-pointer flex-col items-center justify-center gap-5 bg-black/35 px-6 text-center"
-      onPointerDown={(e) => {
-        if (e.button === 0) onStart();
-      }}
-    >
-      <h1 className="font-heading text-5xl font-bold tracking-tight text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.55)] sm:text-6xl">
-        퇴근길 러너
-      </h1>
-      {/* 최고 점수는 서버가 그린 화면에 없으므로 자리를 미리 잡아 두고 값이 생기면 보여 준다. */}
-      <p
-        className={`rounded-full bg-black/45 px-4 py-1.5 text-sm font-medium text-white ${best > 0 ? "" : "invisible"}`}
-        aria-hidden={best <= 0}
-      >
-        최고 점수 {fmt(best)}
-      </p>
-      <Button ref={ref} size="lg" className="h-12 px-8 text-base" onClick={onStart}>
-        눌러서 출발
-      </Button>
-    </div>
-  );
-}
-
 export function PauseOverlay({
   onResume,
   onRestart,

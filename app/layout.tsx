@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "퇴근길 러너",
+  title: "사팤 대탈출!",
   description:
     "업무에 지친 직장인이 LG 사이언스 파크에서 집까지 달려가는 3분짜리 웹 러너 게임. 누르면 점프, 한 번 더 누르면 더블 점프.",
 };

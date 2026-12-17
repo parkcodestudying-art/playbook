@@ -128,3 +128,19 @@
     @apply font-sans;
   }
 }
+/* 표지와 이야기 컷의 도트 버튼: 모서리가 계단처럼 깎인다. docs/decisions/game-presentation.md */
+@utility pixel-clip {
+  clip-path: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px));
+}
+@utility pixel-clip-sm {
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+/* 클립에 잘리는 바깥 윤곽선은 한 겹 바깥 요소에서 그린다 */
+@utility pixel-outline {
+  filter: drop-shadow(3px 0 0 #1b1730) drop-shadow(-3px 0 0 #1b1730) drop-shadow(0 3px 0 #1b1730) drop-shadow(0 -3px 0 #1b1730);
+}
+
+/* 표지와 이야기 컷의 화면 모양별 배치. 그림 비율 1.45를 경계로 세로로 쌓는다. */
+@custom-variant stacked (@media (max-aspect-ratio: 1.45));
+@custom-variant squat (@media (min-aspect-ratio: 1.45) and (max-height: 420px));
+@custom-variant roomy (@media (min-width: 700px) and (min-height: 600px));
